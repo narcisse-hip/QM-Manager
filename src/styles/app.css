@@ -865,6 +865,28 @@ html.dark .topbar { background: rgba(17, 26, 44, 0.92); }
   .mode-bar { padding: 7px 14px; }
   .grid-kpi-4, .grid-3, .grid-form-2 { grid-template-columns: 1fr; }
 }
+/* Auth Screen */
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  position: relative;
+}
+.auth-topbar {
+  position: fixed;
+  top: 18px;
+  right: 22px;
+}
+.auth-card {
+  width: 100%;
+  max-width: 430px;
+  padding: 32px 28px;
+  box-shadow: var(--shadow-md);
+}
+
 @media print {
   .sidebar, .topbar, .mode-bar, .no-print { display: none !important; }
   .main-col { margin-left: 0 !important; }

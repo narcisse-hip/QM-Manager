@@ -13,6 +13,12 @@ Application SaaS modulaire de gestion comptable, financière, commerciale et de 
 - **Rapports** : Exports réels **CSV**, **Excel (`.xlsx`)** et **PDF**.
 - **Équipe & Audit** : Rôles et permissions configurables, journal d'audit complet et sauvegarde/restauration JSON.
 
+## Connexion à Supabase (PostgreSQL + Auth + Temps réel)
+
+1. Créez un projet gratuit sur [supabase.com](https://supabase.com).
+2. Dans **SQL Editor**, exécutez le script [`supabase/schema.sql`](supabase/schema.sql) (crée les 14 tables relationnelles + politiques Row Level Security).
+3. Copiez `.env.example` en `.env` et renseignez `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` (ou saisissez-les directement depuis le bouton **Connecter Supabase** dans l'application).
+
 ## Démarrage local
 
 ```bash

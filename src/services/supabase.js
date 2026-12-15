@@ -1,0 +1,591 @@
+// Service Supabase : Authentification sécurisée + Synchronisation relationnelle PostgreSQL + Temps réel
+import { createClient } from '@supabase/supabase-js';
+import { DEFAULT_EXPENSE_CATEGORIES } from '../core/constants.js';
+import { num } from '../core/utils.js';
+
+const CFG_URL_KEY = 'qm-manager:supabase-url';
+const CFG_KEY_KEY = 'qm-manager:supabase-anon-key';
+
+let client = null;
+let realtimeChannel = null;
+let syncTimer = null;
+let lastSyncTimestamp = 0;
+
+function safeLSGet(k) {
+  try {
+    return window.localStorage.getItem(k) || '';
+  } catch {
+    return '';
+  }
+}
+function safeLSSet(k, v) {
+  try {
+    if (v) window.localStorage.setItem(k, v);
+    else window.localStorage.removeItem(k);
+  } catch {
+    // ignore in sandboxed iframe
+  }
+}
+
+export function getSupabaseConfig() {
+  const envUrl = import.meta.env?.VITE_SUPABASE_URL || '';
+  const envKey = import.meta.env?.VITE_SUPABASE_ANON_KEY || '';
+  const url = (envUrl && !envUrl.includes('votre-projet') ? envUrl : '') || safeLSGet(CFG_URL_KEY);
+  const anonKey = (envKey && !envKey.includes('votre-cle') ? envKey : '') || safeLSGet(CFG_KEY_KEY);
+  return { url: url.trim(), anonKey: anonKey.trim(), configured: Boolean(url.trim() && anonKey.trim()) };
+}
+
+export function saveSupabaseConfig(url, anonKey) {
+  safeLSSet(CFG_URL_KEY, (url || '').trim());
+  safeLSSet(CFG_KEY_KEY, (anonKey || '').trim());
+  client = null;
+  return getSupabaseClient();
+}
+
+export function clearSupabaseConfig() {
+  safeLSSet(CFG_URL_KEY, '');
+  safeLSSet(CFG_KEY_KEY, '');
+  client = null;
+}
+
+export function getSupabaseClient() {
+  if (client) return client;
+  const { url, anonKey, configured } = getSupabaseConfig();
+  if (!configured) return null;
+  client = createClient(url, anonKey, {
+    auth: { persistSession: true, autoRefreshToken: true },
+  });
+  return client;
+}
+
+// ============================================================================
+// AUTHENTIFICATION
+// ============================================================================
+export async function getCurrentSession() {
+  const sb = getSupabaseClient();
+  if (!sb) return null;
+  const { data } = await sb.auth.getSession();
+  return data?.session || null;
+}
+
+export async function signInWithEmail(email, password) {
+  const sb = getSupabaseClient();
+  if (!sb) throw new Error('Supabase non configuré.');
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+  return data.session;
+}
+
+export async function signUpWithEmail(email, password, fullName = '') {
+  const sb = getSupabaseClient();
+  if (!sb) throw new Error('Supabase non configuré.');
+  const { data, error } = await sb.auth.signUp({
+    email,
+    password,
+    options: { data: { full_name: fullName.trim() } },
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function signOutUser() {
+  const sb = getSupabaseClient();
+  unsubscribeRealtime();
+  if (!sb) return;
+  await sb.auth.signOut();
+}
+
+export function onAuthStateChange(callback) {
+  const sb = getSupabaseClient();
+  if (!sb) return { unsubscribe: () => {} };
+  const { data } = sb.auth.onAuthStateChange((_event, session) => callback(session));
+  return data.subscription;
+}
+
+// ============================================================================
+// CHARGEMENT RELATIONNEL DEPUIS POSTGRESQL
+// ============================================================================
+export async function loadWorkspaceFromCloud(userId) {
+  const sb = getSupabaseClient();
+  if (!sb || !userId) return null;
+
+  const [
+    wsRes,
+    storesRes,
+    productsRes,
+    salesRes,
+    accountsRes,
+    tmRes,
+    expensesRes,
+    revenuesRes,
+    suppliersRes,
+    purchasesRes,
+    smRes,
+    adsRes,
+    teamRes,
+    auditRes,
+  ] = await Promise.all([
+    sb.from('workspaces').select('*').eq('user_id', userId).maybeSingle(),
+    sb.from('stores').select('*').eq('user_id', userId),
+    sb.from('products').select('*').eq('user_id', userId),
+    sb.from('sales').select('*').eq('user_id', userId).order('date', { ascending: false }),
+    sb.from('accounts').select('*').eq('user_id', userId),
+    sb.from('treasury_moves').select('*').eq('user_id', userId).order('date', { ascending: false }),
+    sb.from('expenses').select('*').eq('user_id', userId).order('date', { ascending: false }),
+    sb.from('revenues').select('*').eq('user_id', userId).order('date', { ascending: false }),
+    sb.from('suppliers').select('*').eq('user_id', userId),
+    sb.from('purchases').select('*').eq('user_id', userId).order('date', { ascending: false }),
+    sb.from('stock_moves').select('*').eq('user_id', userId).order('date', { ascending: false }),
+    sb.from('ads').select('*').eq('user_id', userId).order('date', { ascending: false }),
+    sb.from('team_members').select('*').eq('user_id', userId),
+    sb.from('audit_logs').select('*').eq('user_id', userId).order('timestamp', { ascending: false }).limit(250),
+  ]);
+
+  if (wsRes.error) throw wsRes.error;
+  // Si aucun workspace n'existe encore sur Supabase pour ce compte, on retourne null pour initialiser
+  if (!wsRes.data && (!storesRes.data || storesRes.data.length === 0)) {
+    return null;
+  }
+
+  return {
+    isDemo: Boolean(wsRes.data?.is_demo),
+    expenseCategories:
+      Array.isArray(wsRes.data?.expense_categories) && wsRes.data.expense_categories.length
+        ? wsRes.data.expense_categories
+        : [...DEFAULT_EXPENSE_CATEGORIES],
+    stores: (storesRes.data || []).map((r) => ({
+      id: r.id,
+      name: r.name,
+      initials: r.initials,
+      color: r.color,
+      country: r.country || '',
+      currency: r.currency || 'XOF',
+      description: r.description || '',
+    })),
+    products: (productsRes.data || []).map((r) => ({
+      id: r.id,
+      storeId: r.store_id,
+      name: r.name,
+      sku: r.sku,
+      category: r.category,
+      purchasePrice: num(r.purchase_price),
+      landedCost: num(r.landed_cost),
+      salePrice: num(r.sale_price),
+      qtyAvailable: num(r.qty_available),
+      qtyReserved: num(r.qty_reserved),
+      alertThreshold: num(r.alert_threshold),
+    })),
+    sales: (salesRes.data || []).map((r) => ({
+      id: r.id,
+      date: r.date,
+      storeId: r.store_id,
+      productsSold: num(r.products_sold),
+      amountCollected: num(r.amount_collected),
+      deliveryCost: num(r.delivery_cost),
+      remainingAmount: num(r.remaining_amount),
+      cogs: num(r.cogs),
+      accountId: r.account_id || '',
+      note: r.note || '',
+    })),
+    orders: [],
+    driverRemittances: [],
+    accounts: (accountsRes.data || []).map((r) => ({
+      id: r.id,
+      name: r.name,
+      type: r.type,
+      currency: r.currency || 'XOF',
+      balance: num(r.balance),
+    })),
+    treasuryMoves: (tmRes.data || []).map((r) => ({
+      id: r.id,
+      date: r.date,
+      type: r.type,
+      accountId: r.account_id,
+      toAccountId: r.to_account_id || undefined,
+      amount: num(r.amount),
+      note: r.note || '',
+    })),
+    expenses: (expensesRes.data || []).map((r) => ({
+      id: r.id,
+      storeId: r.store_id,
+      date: r.date,
+      category: r.category,
+      amount: num(r.amount),
+      accountId: r.account_id || '',
+      paymentMethod: r.payment_method || 'Espèces',
+      note: r.note || '',
+    })),
+    revenues: (revenuesRes.data || []).map((r) => ({
+      id: r.id,
+      storeId: r.store_id,
+      date: r.date,
+      category: r.category,
+      amount: num(r.amount),
+      accountId: r.account_id || '',
+      paymentMethod: r.payment_method || 'Espèces',
+      note: r.note || '',
+    })),
+    suppliers: (suppliersRes.data || []).map((r) => ({
+      id: r.id,
+      name: r.name,
+      country: r.country || '',
+      phone: r.phone || '',
+      email: r.email || '',
+      notes: r.notes || '',
+    })),
+    purchases: (purchasesRes.data || []).map((r) => ({
+      id: r.id,
+      reference: r.reference,
+      supplierId: r.supplier_id || '',
+      storeId: r.store_id || '',
+      productId: r.product_id || '',
+      qty: num(r.qty),
+      unitPrice: num(r.unit_price),
+      shippingCost: num(r.shipping_cost),
+      customsCost: num(r.customs_cost),
+      otherCost: num(r.other_cost),
+      totalCost: num(r.total_cost),
+      unitLandedCost: num(r.unit_landed_cost),
+      paymentStatus: r.payment_status,
+      receiptStatus: r.receipt_status,
+      date: r.date,
+    })),
+    stockMoves: (smRes.data || []).map((r) => ({
+      id: r.id,
+      date: r.date,
+      productId: r.product_id,
+      storeId: r.store_id,
+      type: r.type,
+      qty: num(r.qty),
+      origin: r.origin || '',
+      destination: r.destination || '',
+      reason: r.reason || '',
+    })),
+    ads: (adsRes.data || []).map((r) => ({
+      id: r.id,
+      platform: r.platform,
+      campaign: r.campaign,
+      storeId: r.store_id,
+      productId: r.product_id || '',
+      date: r.date,
+      spend: num(r.spend),
+      attributedSales: num(r.attributed_sales),
+      attributedRevenue: num(r.attributed_revenue),
+    })),
+    team: (teamRes.data || []).map((r) => ({
+      id: r.id,
+      name: r.name,
+      email: r.email,
+      role: r.role,
+      assignedStores: Array.isArray(r.assigned_stores) ? r.assigned_stores : ['ALL'],
+      permissions: r.permissions || {},
+    })),
+    auditLogs: (auditRes.data || []).map((r) => ({
+      id: r.id,
+      timestamp: r.timestamp,
+      user: r.actor,
+      module: r.module,
+      action: r.action,
+      detail: r.detail || '',
+    })),
+  };
+}
+
+// ============================================================================
+// SYNCHRONISATION RELATIONNELLE VERS POSTGRESQL (UPSERT + PRUNE)
+// ============================================================================
+async function syncTable(sb, table, userId, rows) {
+  const ids = rows.map((r) => r.id);
+  if (rows.length > 0) {
+    const { error } = await sb.from(table).upsert(rows, { onConflict: 'id' });
+    if (error) throw error;
+  }
+  // Supprime les lignes retirées localement pour garder la table strictement synchronisée
+  const { data: existing } = await sb.from(table).select('id').eq('user_id', userId);
+  const idSet = new Set(ids);
+  const toDelete = (existing || []).map((r) => r.id).filter((id) => !idSet.has(id));
+  if (toDelete.length > 0) {
+    await sb.from(table).delete().in('id', toDelete).eq('user_id', userId);
+  }
+}
+
+export function scheduleCloudSync(userId, state, onStatus) {
+  if (!userId || !getSupabaseClient()) return;
+  if (syncTimer) clearTimeout(syncTimer);
+  onStatus?.('syncing');
+  syncTimer = setTimeout(async () => {
+    try {
+      await syncWorkspaceToCloud(userId, state);
+      lastSyncTimestamp = Date.now();
+      onStatus?.('synced');
+    } catch (err) {
+      console.error('Erreur synchronisation Supabase:', err);
+      onStatus?.('error', err.message);
+    }
+  }, 450);
+}
+
+export async function syncWorkspaceToCloud(userId, st) {
+  const sb = getSupabaseClient();
+  if (!sb || !userId) return;
+
+  // 1. Workspace + Stores en premier (clés étrangères)
+  const { error: wsErr } = await sb.from('workspaces').upsert(
+    {
+      user_id: userId,
+      is_demo: Boolean(st.isDemo),
+      expense_categories: st.expenseCategories || DEFAULT_EXPENSE_CATEGORIES,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id' }
+  );
+  if (wsErr) throw wsErr;
+
+  await syncTable(
+    sb,
+    'stores',
+    userId,
+    (st.stores || []).map((s) => ({
+      id: s.id,
+      user_id: userId,
+      name: s.name,
+      initials: s.initials,
+      color: s.color,
+      country: s.country || '',
+      currency: s.currency || 'XOF',
+      description: s.description || '',
+    }))
+  );
+
+  const validStoreIds = new Set((st.stores || []).map((s) => s.id));
+  const fkStore = (id) => (validStoreIds.has(id) ? id : null);
+
+  // 2. Toutes les autres tables en parallèle
+  await Promise.all([
+    syncTable(
+      sb,
+      'products',
+      userId,
+      (st.products || []).map((p) => ({
+        id: p.id,
+        user_id: userId,
+        store_id: fkStore(p.storeId),
+        name: p.name,
+        sku: p.sku,
+        category: p.category || 'Général',
+        purchase_price: num(p.purchasePrice),
+        landed_cost: num(p.landedCost),
+        sale_price: num(p.salePrice),
+        qty_available: Math.round(num(p.qtyAvailable)),
+        qty_reserved: Math.round(num(p.qtyReserved)),
+        alert_threshold: Math.round(num(p.alertThreshold)),
+      }))
+    ),
+    syncTable(
+      sb,
+      'sales',
+      userId,
+      (st.sales || []).map((s) => ({
+        id: s.id,
+        user_id: userId,
+        store_id: fkStore(s.storeId),
+        date: s.date,
+        products_sold: Math.round(num(s.productsSold)),
+        amount_collected: num(s.amountCollected),
+        delivery_cost: num(s.deliveryCost),
+        remaining_amount: num(s.remainingAmount),
+        cogs: num(s.cogs),
+        account_id: s.accountId || '',
+        note: s.note || '',
+      }))
+    ),
+    syncTable(
+      sb,
+      'accounts',
+      userId,
+      (st.accounts || []).map((a) => ({
+        id: a.id,
+        user_id: userId,
+        name: a.name,
+        type: a.type,
+        currency: a.currency || 'XOF',
+        balance: num(a.balance),
+      }))
+    ),
+    syncTable(
+      sb,
+      'treasury_moves',
+      userId,
+      (st.treasuryMoves || []).map((tm) => ({
+        id: tm.id,
+        user_id: userId,
+        date: tm.date,
+        type: tm.type,
+        account_id: tm.accountId || '',
+        to_account_id: tm.toAccountId || '',
+        amount: num(tm.amount),
+        note: tm.note || '',
+      }))
+    ),
+    syncTable(
+      sb,
+      'expenses',
+      userId,
+      (st.expenses || []).map((e) => ({
+        id: e.id,
+        user_id: userId,
+        store_id: e.storeId || 'ALL',
+        date: e.date,
+        category: e.category,
+        amount: num(e.amount),
+        account_id: e.accountId || '',
+        payment_method: e.paymentMethod || 'Espèces',
+        note: e.note || '',
+      }))
+    ),
+    syncTable(
+      sb,
+      'revenues',
+      userId,
+      (st.revenues || []).map((r) => ({
+        id: r.id,
+        user_id: userId,
+        store_id: r.storeId || 'ALL',
+        date: r.date,
+        category: r.category,
+        amount: num(r.amount),
+        account_id: r.accountId || '',
+        payment_method: r.paymentMethod || 'Espèces',
+        note: r.note || '',
+      }))
+    ),
+    syncTable(
+      sb,
+      'suppliers',
+      userId,
+      (st.suppliers || []).map((s) => ({
+        id: s.id,
+        user_id: userId,
+        name: s.name,
+        country: s.country || '',
+        phone: s.phone || '',
+        email: s.email || '',
+        notes: s.notes || '',
+      }))
+    ),
+    syncTable(
+      sb,
+      'purchases',
+      userId,
+      (st.purchases || []).map((p) => ({
+        id: p.id,
+        user_id: userId,
+        reference: p.reference,
+        supplier_id: p.supplierId || '',
+        store_id: p.storeId || '',
+        product_id: p.productId || '',
+        qty: Math.round(num(p.qty)),
+        unit_price: num(p.unitPrice),
+        shipping_cost: num(p.shippingCost),
+        customs_cost: num(p.customsCost),
+        other_cost: num(p.otherCost),
+        total_cost: num(p.totalCost),
+        unit_landed_cost: num(p.unitLandedCost),
+        payment_status: p.paymentStatus,
+        receipt_status: p.receiptStatus,
+        date: p.date,
+      }))
+    ),
+    syncTable(
+      sb,
+      'stock_moves',
+      userId,
+      (st.stockMoves || []).map((sm) => ({
+        id: sm.id,
+        user_id: userId,
+        date: sm.date,
+        product_id: sm.productId || '',
+        store_id: sm.storeId || '',
+        type: sm.type,
+        qty: Math.round(num(sm.qty)),
+        origin: sm.origin || '',
+        destination: sm.destination || '',
+        reason: sm.reason || '',
+      }))
+    ),
+    syncTable(
+      sb,
+      'ads',
+      userId,
+      (st.ads || []).map((a) => ({
+        id: a.id,
+        user_id: userId,
+        platform: a.platform,
+        campaign: a.campaign,
+        store_id: a.storeId || '',
+        product_id: a.productId || '',
+        date: a.date,
+        spend: num(a.spend),
+        attributed_sales: Math.round(num(a.attributedSales)),
+        attributed_revenue: num(a.attributedRevenue),
+      }))
+    ),
+    syncTable(
+      sb,
+      'team_members',
+      userId,
+      (st.team || []).map((u) => ({
+        id: u.id,
+        user_id: userId,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        assigned_stores: u.assignedStores || ['ALL'],
+        permissions: u.permissions || {},
+      }))
+    ),
+    syncTable(
+      sb,
+      'audit_logs',
+      userId,
+      (st.auditLogs || []).slice(0, 150).map((l) => ({
+        id: l.id,
+        user_id: userId,
+        timestamp: l.timestamp,
+        actor: l.user || '',
+        module: l.module || '',
+        action: l.action || '',
+        detail: l.detail || '',
+      }))
+    ),
+  ]);
+}
+
+// ============================================================================
+// TEMPS RÉEL (SUPABASE REALTIME)
+// ============================================================================
+export function subscribeRealtime(userId, onRemoteUpdate) {
+  const sb = getSupabaseClient();
+  unsubscribeRealtime();
+  if (!sb || !userId) return;
+
+  realtimeChannel = sb
+    .channel(`qm-workspace-${userId}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'workspaces', filter: `user_id=eq.${userId}` },
+      () => {
+        // Ignore l'écho immédiat de notre propre écriture
+        if (Date.now() - lastSyncTimestamp < 2000) return;
+        onRemoteUpdate();
+      }
+    )
+    .subscribe();
+}
+
+export function unsubscribeRealtime() {
+  if (realtimeChannel && client) {
+    client.removeChannel(realtimeChannel);
+    realtimeChannel = null;
+  }
+}

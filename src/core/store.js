@@ -69,6 +69,8 @@ function loadInitialState() {
   return buildDemoState();
 }
 
+import { scheduleCloudSync } from '../services/supabase.js';
+
 export const ui = {
   view: 'dashboard',
   subTab: { orders: 'list', finance: 'pnl', stock: 'products', purchases: 'orders', team: 'members' },
@@ -81,6 +83,8 @@ export const ui = {
   searchQuery: '',
   orderStatusFilter: 'ALL',
   theme: safeGet('qm-manager:theme', 'light'),
+  authUser: null,
+  syncStatus: 'local', // 'local' | 'syncing' | 'synced' | 'error'
 };
 
 let state = loadInitialState();
@@ -93,12 +97,40 @@ export const subscribe = (fn) => {
 };
 export const notify = () => listeners.forEach((fn) => fn(state, ui));
 
-function persist() {
+function triggerCloudSync() {
+  if (!ui.authUser?.id) return;
+  scheduleCloudSync(ui.authUser.id, state, (status) => {
+    ui.syncStatus = status;
+    const badgeEl = document.getElementById('cloud-sync-pill');
+    if (badgeEl) {
+      badgeEl.textContent =
+        status === 'syncing'
+          ? 'Synchronisation...'
+          : status === 'synced'
+            ? 'Supabase synchronisé'
+            : status === 'error'
+              ? 'Erreur sync cloud'
+              : 'Mode local';
+    }
+  });
+}
+
+function persist(syncCloud = true) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    safeSet(STORAGE_KEY, JSON.stringify(state));
   } catch (e) {
     console.warn('Sauvegarde localStorage impossible:', e);
   }
+  if (syncCloud) triggerCloudSync();
+}
+
+/** Charge un état provenant de Supabase sans déclencher une ré-écriture inutile */
+export function hydrateFromCloud(cloudState) {
+  state = { ...createEmptyState(), ...cloudState };
+  ui.storeFilter = 'ALL';
+  ui.syncStatus = 'synced';
+  persist(false);
+  notify();
 }
 
 /** Exécute une mutation atomique avec journalisation d'audit et sauvegarde */
@@ -118,7 +150,7 @@ export function commit(moduleName, action, detail, mutateFn) {
       });
       if (state.auditLogs.length > 500) state.auditLogs.length = 500;
     }
-    persist();
+    persist(true);
     notify();
   } catch (err) {
     state = snapshot;
@@ -140,7 +172,7 @@ export function replaceState(newState, logAction, logDetail) {
       detail: logDetail || '',
     });
   }
-  persist();
+  persist(true);
   notify();
 }
 

@@ -130,21 +130,37 @@ export function renderShellChrome() {
     ui.view = firstAllowed ? firstAllowed.id : 'sales';
   }
 
-  // Bandeau Démo / Réel
+  // Bandeau Démo / Réel + État Supabase
   const modeBar = document.getElementById('mode-bar');
   modeBar.className = `mode-bar ${st.isDemo ? 'is-demo' : ''}`;
+  const syncLabel =
+    ui.syncStatus === 'syncing'
+      ? 'Synchronisation...'
+      : ui.syncStatus === 'synced'
+        ? 'Supabase synchronisé'
+        : ui.syncStatus === 'error'
+          ? 'Erreur sync cloud'
+          : 'Mode local';
   modeBar.innerHTML = `
     <div class="mode-bar-left">
       <span class="mode-pill ${st.isDemo ? '' : 'real'}">${st.isDemo ? 'MODE DÉMO' : 'MODE RÉEL'}</span>
-      <span>
+      <span id="cloud-sync-pill" style="font-weight:600;opacity:0.95">• ${syncLabel}</span>
+      <span style="opacity:0.88">
         ${
-          st.isDemo
-            ? 'Données de démonstration actives (4 boutiques) — séparées de vos données réelles.'
-            : 'Espace de production actif — sauvegardé localement dans votre navigateur.'
+          ui.authUser
+            ? `Connecté : ${esc(ui.authUser.email)}`
+            : st.isDemo
+              ? 'Données de démonstration actives (4 boutiques).'
+              : 'Espace de production sauvegardé localement.'
         }
       </span>
     </div>
     <div class="mode-bar-actions">
+      ${
+        !ui.authUser
+          ? `<button class="mode-action-btn" id="btn-open-cloud-auth">Connecter Supabase</button>`
+          : ''
+      }
       ${
         st.isDemo
           ? `<button class="mode-action-btn" id="btn-switch-real">Passer en Mode Réel →</button>`
@@ -152,6 +168,9 @@ export function renderShellChrome() {
       }
     </div>
   `;
+  modeBar.querySelector('#btn-open-cloud-auth')?.addEventListener('click', () => {
+    window.dispatchEvent(new CustomEvent('qm:open-auth'));
+  });
   modeBar.querySelector('#btn-switch-real')?.addEventListener('click', () => {
     confirmDialog({
       title: 'Passer en Mode Réel (vierge)',
@@ -167,7 +186,7 @@ export function renderShellChrome() {
   modeBar.querySelector('#btn-load-demo')?.addEventListener('click', () => {
     confirmDialog({
       title: 'Charger les données de démonstration',
-      message: 'Les données actuelles seront remplacées par le jeu de démonstration (4 boutiques, commandes, stocks, achats et publicités).',
+      message: 'Les données actuelles seront remplacées par le jeu de démonstration (4 boutiques, ventes, stocks, achats et publicités).',
       confirmLabel: 'Charger la Démo',
       danger: true,
       onConfirm: () => {
@@ -227,14 +246,16 @@ export function renderShellChrome() {
     openExpenseModal();
   });
 
-  // Footer Sidebar style Oskool (Avatar + Paramètres / Sauvegarde)
+  // Footer Sidebar style Oskool (Avatar + Paramètres / Connexion ou Déconnexion)
   const footer = document.getElementById('sidebar-footer');
+  const displayName = ui.authUser?.name || user.name;
+  const displaySub = ui.authUser?.email || user.role;
   footer.innerHTML = `
     <div class="sidebar-footer-user">
-      <div class="avatar-circle">${esc(initials(user.name))}</div>
+      <div class="avatar-circle">${esc(initials(displayName))}</div>
       <div style="min-width:0">
-        <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(user.name)}</div>
-        <div style="font-size:11.5px;color:var(--text-muted)">${esc(user.role)}</div>
+        <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(displayName)}</div>
+        <div style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(displaySub)}</div>
       </div>
     </div>
     ${
@@ -242,15 +263,21 @@ export function renderShellChrome() {
         ? `<button class="sidebar-foot-btn" id="foot-settings-btn">${icon('settings')}<span>Paramètres & Équipe</span></button>`
         : ''
     }
-    <button class="sidebar-foot-btn accent" id="foot-reports-btn">${icon('file-down')}<span>Exporter rapports</span></button>
+    ${
+      ui.authUser
+        ? `<button class="sidebar-foot-btn accent" id="foot-logout-btn">${icon('log-out')}<span>Déconnexion</span></button>`
+        : `<button class="sidebar-foot-btn accent" id="foot-cloud-btn">${icon('database')}<span>Connexion Cloud</span></button>`
+    }
   `;
   footer.querySelector('#foot-settings-btn')?.addEventListener('click', () => {
     ui.view = 'team';
     notify();
   });
-  footer.querySelector('#foot-reports-btn')?.addEventListener('click', () => {
-    ui.view = 'reports';
-    notify();
+  footer.querySelector('#foot-logout-btn')?.addEventListener('click', () => {
+    window.dispatchEvent(new CustomEvent('qm:logout'));
+  });
+  footer.querySelector('#foot-cloud-btn')?.addEventListener('click', () => {
+    window.dispatchEvent(new CustomEvent('qm:open-auth'));
   });
 
   // Topbar titre, alertes & user pill
