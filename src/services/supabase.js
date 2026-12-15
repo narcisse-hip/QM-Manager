@@ -30,9 +30,12 @@ function safeLSSet(k, v) {
 export function getSupabaseConfig() {
   const envUrl = import.meta.env?.VITE_SUPABASE_URL || '';
   const envKey = import.meta.env?.VITE_SUPABASE_ANON_KEY || '';
-  const url = (envUrl && !envUrl.includes('votre-projet') ? envUrl : '') || safeLSGet(CFG_URL_KEY);
-  const anonKey = (envKey && !envKey.includes('votre-cle') ? envKey : '') || safeLSGet(CFG_KEY_KEY);
-  return { url: url.trim(), anonKey: anonKey.trim(), configured: Boolean(url.trim() && anonKey.trim()) };
+  const validEnvUrl = envUrl && !envUrl.includes('votre-projet') ? envUrl.trim() : '';
+  const validEnvKey = envKey && !envKey.includes('votre-cle') ? envKey.trim() : '';
+  const fromEnv = Boolean(validEnvUrl && validEnvKey);
+  const url = validEnvUrl || safeLSGet(CFG_URL_KEY).trim();
+  const anonKey = validEnvKey || safeLSGet(CFG_KEY_KEY).trim();
+  return { url, anonKey, configured: Boolean(url && anonKey), fromEnv };
 }
 
 export function saveSupabaseConfig(url, anonKey) {

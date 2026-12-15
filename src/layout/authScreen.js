@@ -105,10 +105,16 @@ export function renderAuthScreen({ onAuthenticated, onContinueLocal }) {
                   </button>
                 </form>
 
-                <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                  <button type="button" class="btn btn-ghost btn-sm" id="btn-edit-sb">${icon('database')} Configurer Supabase</button>
-                  <button type="button" class="btn btn-ghost btn-sm" id="btn-local-demo">Mode local</button>
-                </div>
+                ${
+                  !currentCfg.fromEnv
+                    ? `
+                  <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-edit-sb">${icon('database')} Configurer Supabase</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-local-demo">Mode local</button>
+                  </div>
+                `
+                    : ''
+                }
               `
           }
         </div>
