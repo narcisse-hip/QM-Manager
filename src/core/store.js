@@ -1,0 +1,238 @@
+// Store centralisé réactif avec persistance localStorage, filtres, permissions et audit
+import { BASE_CURRENCY, DEFAULT_EXPENSE_CATEGORIES, ROLES_CONFIG, STORAGE_KEY } from './constants.js';
+import { buildDemoState } from './demoData.js';
+import { clone, convert, nowIso, parseDate, uid } from './utils.js';
+
+export function createEmptyState() {
+  return {
+    isDemo: false,
+    stores: [],
+    products: [],
+    sales: [],
+    orders: [],
+    driverRemittances: [],
+    revenues: [],
+    expenses: [],
+    expenseCategories: [...DEFAULT_EXPENSE_CATEGORIES],
+    accounts: [
+      { id: 'acc-cash', name: 'Espèces', type: 'Espèces', currency: 'XOF', balance: 0 },
+      { id: 'acc-bank', name: 'Banque Principale', type: 'Banque', currency: 'XOF', balance: 0 },
+      { id: 'acc-momo', name: 'Mobile Money (TMoney/Flooz/OM)', type: 'Mobile Money', currency: 'XOF', balance: 0 },
+      { id: 'acc-caisse', name: 'Caisse physique', type: 'Caisse physique', currency: 'XOF', balance: 0 },
+    ],
+    treasuryMoves: [],
+    stockMoves: [],
+    suppliers: [],
+    purchases: [],
+    ads: [],
+    team: [
+      {
+        id: 'usr-admin',
+        name: 'Admin Principal',
+        email: 'admin@qm-manager.app',
+        role: 'Administrateur',
+        assignedStores: ['ALL'],
+        permissions: { ...ROLES_CONFIG['Administrateur'] },
+      },
+    ],
+    auditLogs: [],
+  };
+}
+
+function safeGet(key, fallback = null) {
+  try {
+    return window.localStorage.getItem(key) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeSet(key, value) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore in sandboxed preview iframes
+  }
+}
+
+function loadInitialState() {
+  try {
+    const raw = safeGet(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return { ...createEmptyState(), ...parsed };
+    }
+  } catch (e) {
+    console.warn('Chargement localStorage impossible:', e);
+  }
+  // Premier démarrage : on charge la démo clairement identifiée pour que l'utilisateur voie l'app vivante
+  return buildDemoState();
+}
+
+export const ui = {
+  view: 'dashboard',
+  subTab: { orders: 'list', finance: 'pnl', stock: 'products', purchases: 'orders', team: 'members' },
+  activeUserId: 'usr-admin',
+  storeFilter: 'ALL',
+  periodFilter: 'MONTH',
+  customStart: '',
+  customEnd: '',
+  reportType: 'financial',
+  searchQuery: '',
+  orderStatusFilter: 'ALL',
+  theme: safeGet('qm-manager:theme', 'light'),
+};
+
+let state = loadInitialState();
+const listeners = new Set();
+
+export const getState = () => state;
+export const subscribe = (fn) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};
+export const notify = () => listeners.forEach((fn) => fn(state, ui));
+
+function persist() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (e) {
+    console.warn('Sauvegarde localStorage impossible:', e);
+  }
+}
+
+/** Exécute une mutation atomique avec journalisation d'audit et sauvegarde */
+export function commit(moduleName, action, detail, mutateFn) {
+  const snapshot = clone(state);
+  try {
+    if (mutateFn) mutateFn(state);
+    if (moduleName && action) {
+      const u = getActiveUser();
+      state.auditLogs.unshift({
+        id: uid('log'),
+        timestamp: nowIso(),
+        user: `${u.name} (${u.role})`,
+        module: moduleName,
+        action,
+        detail: detail || '',
+      });
+      if (state.auditLogs.length > 500) state.auditLogs.length = 500;
+    }
+    persist();
+    notify();
+  } catch (err) {
+    state = snapshot;
+    throw err;
+  }
+}
+
+export function replaceState(newState, logAction, logDetail) {
+  state = { ...createEmptyState(), ...newState };
+  ui.storeFilter = 'ALL';
+  if (logAction) {
+    const u = getActiveUser();
+    state.auditLogs.unshift({
+      id: uid('log'),
+      timestamp: nowIso(),
+      user: `${u.name} (${u.role})`,
+      module: 'Système',
+      action: logAction,
+      detail: logDetail || '',
+    });
+  }
+  persist();
+  notify();
+}
+
+// --- Accesseurs & Helpers de contexte ---
+export const getStore = (id) => state.stores.find((s) => s.id === id) || null;
+export const getProduct = (id) => state.products.find((p) => p.id === id) || null;
+export const getSupplier = (id) => state.suppliers.find((s) => s.id === id) || null;
+export const getAccount = (id) => state.accounts.find((a) => a.id === id) || null;
+
+export function getActiveUser() {
+  return (
+    state.team.find((u) => u.id === ui.activeUserId) ||
+    state.team[0] || {
+      id: 'usr-admin',
+      name: 'Admin Principal',
+      role: 'Administrateur',
+      assignedStores: ['ALL'],
+      permissions: { ...ROLES_CONFIG['Administrateur'] },
+    }
+  );
+}
+
+export function canAccessModule(moduleId) {
+  const u = getActiveUser();
+  return u.permissions ? u.permissions[moduleId] !== false : true;
+}
+
+export function getAllowedStores() {
+  const u = getActiveUser();
+  if (!u.assignedStores || u.assignedStores.includes('ALL')) return state.stores;
+  return state.stores.filter((s) => u.assignedStores.includes(s.id));
+}
+
+export function getDisplayCurrency() {
+  if (ui.storeFilter !== 'ALL') {
+    const st = getStore(ui.storeFilter);
+    if (st?.currency) return st.currency;
+  }
+  return BASE_CURRENCY;
+}
+
+export function toDisplay(amount, fromCurrency = BASE_CURRENCY) {
+  return convert(amount, fromCurrency, getDisplayCurrency());
+}
+
+export function matchesStore(storeId) {
+  const allowed = getAllowedStores();
+  const allowedIds = new Set(allowed.map((s) => s.id));
+  const u = getActiveUser();
+  const hasAllAccess = !u.assignedStores || u.assignedStores.includes('ALL');
+
+  if (storeId === 'ALL' || !storeId) {
+    return ui.storeFilter === 'ALL' && hasAllAccess;
+  }
+  if (!hasAllAccess && !allowedIds.has(storeId)) return false;
+  if (ui.storeFilter === 'ALL') return true;
+  return storeId === ui.storeFilter;
+}
+
+export function isDateInPeriod(dateStr) {
+  if (!dateStr || ui.periodFilter === 'ALL') return true;
+  const d = parseDate(dateStr);
+  if (isNaN(d)) return true;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  switch (ui.periodFilter) {
+    case 'TODAY':
+      return d.getTime() === today.getTime();
+    case 'WEEK': {
+      const start = new Date(today);
+      start.setDate(today.getDate() - 6);
+      return d >= start && d <= today;
+    }
+    case 'MONTH':
+      return d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth();
+    case 'QUARTER':
+      return d.getFullYear() === today.getFullYear() && Math.floor(d.getMonth() / 3) === Math.floor(today.getMonth() / 3);
+    case 'YEAR':
+      return d.getFullYear() === today.getFullYear();
+    case 'CUSTOM':
+      if (ui.customStart && d < parseDate(ui.customStart)) return false;
+      if (ui.customEnd && d > new Date(`${ui.customEnd}T23:59:59`)) return false;
+      return true;
+    default:
+      return true;
+  }
+}
+
+export function setTheme(theme) {
+  ui.theme = theme;
+  safeSet('qm-manager:theme', theme);
+  document.documentElement.classList.toggle('dark', theme === 'dark');
+  notify();
+}
