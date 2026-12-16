@@ -1,5 +1,5 @@
 // Module Ventes : Résumé des ventes par boutique + Rapports journaliers (Date, Boutique, Produits vendus, Montant encaissé, Livraison, Montant restant)
-import { getDisplayCurrency, getState, getStore, notify, ui } from '../core/store.js';
+import { getDisplayCurrency, getProduct, getState, getStore, notify, ui } from '../core/store.js';
 import { esc, fmtDate, int, money, num, round2, todayStr } from '../core/utils.js';
 import { badge, closeModal, confirmDialog, emptyState, icon, kpiCard, openModal, showToast } from '../layout/ui.js';
 import { computeMetrics, computeStorePerformance } from '../services/metrics.js';
@@ -147,13 +147,17 @@ export function renderSales(container) {
                   ${sales
                     .map((s) => {
                       const st = getStore(s.storeId);
+                      const pr = s.productId ? getProduct(s.productId) : null;
                       const c = st?.currency || 'XOF';
                       const remaining = s.remainingAmount !== undefined ? s.remainingAmount : num(s.amountCollected) - num(s.deliveryCost);
                       return `
                       <tr>
                         <td style="font-weight:600;white-space:nowrap">${fmtDate(s.date)}</td>
                         <td style="font-weight:600">${esc(st?.name || 'Boutique')}</td>
-                        <td class="text-right num"><strong>${int(s.productsSold)}</strong></td>
+                        <td class="text-right num">
+                          <strong>${int(s.productsSold)}</strong>
+                          ${pr ? `<div style="font-size:11px;color:var(--text-muted);font-weight:400">${esc(pr.name)}</div>` : ''}
+                        </td>
                         <td class="text-right num" style="font-weight:600">${money(s.amountCollected, c)}</td>
                         <td class="text-right num text-warning" style="font-weight:600">−${money(s.deliveryCost, c)}</td>
                         <td class="text-right num text-success" style="font-weight:800">${money(remaining, c)}</td>
@@ -186,11 +190,11 @@ export function renderSales(container) {
     b.addEventListener('click', () => {
       confirmDialog({
         title: 'Supprimer ce rapport de vente ?',
-        message: 'Cette journée de vente sera retirée des calculs de chiffre d’affaires et de bénéfice.',
+        message: 'Cette journée de vente sera retirée des calculs et le stock disponible associé sera automatiquement réintégré.',
         confirmLabel: 'Supprimer',
         onConfirm: () => {
           deleteSaleReport(b.dataset.delSale);
-          showToast('Rapport de vente supprimé', 'warning');
+          showToast('Rapport supprimé et stock mis à jour', 'warning');
         },
       });
     })
@@ -207,12 +211,28 @@ function openSaleModal(id = null) {
   const s = existing || {
     date: todayStr(),
     storeId: ui.storeFilter !== 'ALL' ? ui.storeFilter : st.stores[0].id,
+    productId: '',
     productsSold: 1,
     amountCollected: 0,
     deliveryCost: 0,
     remainingAmount: 0,
     cogs: 0,
     note: '',
+  };
+
+  const renderProductOptions = (storeId, selectedProdId) => {
+    const storeProds = st.products.filter((p) => p.storeId === storeId);
+    return (
+      `<option value="">— Multi-produits / sans déduction stock —</option>` +
+      storeProds
+        .map(
+          (p) =>
+            `<option value="${p.id}" data-price="${p.salePrice}" data-cost="${p.landedCost || p.purchasePrice}" ${
+              selectedProdId === p.id ? 'selected' : ''
+            }>${esc(p.name)} (Stock dispo : ${int(p.qtyAvailable)})</option>`
+        )
+        .join('')
+    );
   };
 
   openModal(
@@ -230,9 +250,15 @@ function openSaleModal(id = null) {
               ${st.stores.map((store) => `<option value="${store.id}" data-cur="${store.currency}" ${s.storeId === store.id ? 'selected' : ''}>${esc(store.name)} (${store.currency})</option>`).join('')}
             </select>
           </div>
+          <div style="grid-column:span 2">
+            <label class="field-label">Produit vendu (synchronise automatiquement le stock)</label>
+            <select name="productId" id="sale-product" class="select">
+              ${renderProductOptions(s.storeId, s.productId)}
+            </select>
+          </div>
           <div>
             <label class="field-label">Nombre de produits vendus *</label>
-            <input required type="number" min="0" name="productsSold" class="input" value="${s.productsSold}" />
+            <input required type="number" min="0" name="productsSold" id="sale-qty" class="input" value="${s.productsSold}" />
           </div>
           <div>
             <label class="field-label">Montant encaissé *</label>
@@ -243,8 +269,8 @@ function openSaleModal(id = null) {
             <input required type="number" min="0" step="any" name="deliveryCost" id="sale-delivery" class="input" value="${s.deliveryCost}" />
           </div>
           <div>
-            <label class="field-label">Coût marchandises (optionnel)</label>
-            <input type="number" min="0" step="any" name="cogs" class="input" value="${s.cogs || 0}" placeholder="Pour calcul marge brute" />
+            <label class="field-label">Coût marchandises (COGS)</label>
+            <input type="number" min="0" step="any" name="cogs" id="sale-cogs" class="input" value="${s.cogs || 0}" placeholder="Calculé automatiquement si produit choisi" />
           </div>
         </div>
 
@@ -286,8 +312,11 @@ function openSaleModal(id = null) {
     `,
     (root) => {
       const storeSel = root.querySelector('#sale-store');
+      const prodSel = root.querySelector('#sale-product');
+      const qtyInput = root.querySelector('#sale-qty');
       const colInput = root.querySelector('#sale-collected');
       const delInput = root.querySelector('#sale-delivery');
+      const cogsInput = root.querySelector('#sale-cogs');
       const preview = root.querySelector('#sale-remaining-preview');
       const creditCb = root.querySelector('#sale-credit-cb');
       const accSel = root.querySelector('#sale-acc-sel');
@@ -298,7 +327,25 @@ function openSaleModal(id = null) {
         if (preview) preview.textContent = money(rem, cur);
       };
 
-      storeSel?.addEventListener('change', updateRemaining);
+      const autoCalcFromProduct = (overwriteAmount = false) => {
+        const opt = prodSel?.options[prodSel.selectedIndex];
+        if (!opt || !opt.value) return;
+        const q = Math.max(0, num(qtyInput?.value));
+        const unitCost = num(opt.dataset.cost);
+        const unitPrice = num(opt.dataset.price);
+        if (cogsInput) cogsInput.value = round2(unitCost * q);
+        if (overwriteAmount && colInput && unitPrice > 0) {
+          colInput.value = round2(unitPrice * q);
+        }
+        updateRemaining();
+      };
+
+      storeSel?.addEventListener('change', () => {
+        if (prodSel) prodSel.innerHTML = renderProductOptions(storeSel.value, '');
+        updateRemaining();
+      });
+      prodSel?.addEventListener('change', () => autoCalcFromProduct(true));
+      qtyInput?.addEventListener('input', () => autoCalcFromProduct(!id));
       colInput?.addEventListener('input', updateRemaining);
       delInput?.addEventListener('input', updateRemaining);
       creditCb?.addEventListener('change', () => {
@@ -313,7 +360,7 @@ function openSaleModal(id = null) {
         data.creditTreasury = fd.get('creditTreasury') === '1';
         saveSaleReport(data, id);
         closeModal();
-        showToast(id ? 'Rapport de vente mis à jour' : 'Rapport de vente enregistré', 'success');
+        showToast(id ? 'Rapport et stock mis à jour' : 'Rapport enregistré et stock actualisé', 'success');
       });
     }
   );

@@ -13,12 +13,20 @@ export function renderStock(container) {
   const st = getState();
   const moves = st.stockMoves.filter((mv) => matchesStore(mv.storeId));
 
+  // Calcul du stock vendu par produit (depuis les rapports de vente)
+  const soldByProduct = {};
+  for (const s of st.sales || []) {
+    if (s.productId) {
+      soldByProduct[s.productId] = (soldByProduct[s.productId] || 0) + num(s.productsSold);
+    }
+  }
+
   container.innerHTML = `
     <div class="grid-kpi-4">
       ${kpiCard({ label: 'Valeur du stock', value: money(m.stockValue, cur), sub: `${int(m.filteredProducts.length)} références actives`, iconName: 'boxes', tone: 'violet' })}
-      ${kpiCard({ label: 'Unités disponibles', value: int(m.stockUnits), sub: 'Stock physique prêt à expédier', iconName: 'package-check', tone: 'primary' })}
-      ${kpiCard({ label: 'Alertes stock faible', value: int(m.lowStockCount), valueClass: m.lowStockCount > 0 ? 'text-warning' : 'text-success', sub: 'Sous le seuil minimal défini', iconName: 'alert-triangle', tone: 'warning' })}
-      ${kpiCard({ label: 'Ruptures totales', value: int(m.outOfStockCount), valueClass: m.outOfStockCount > 0 ? 'text-danger' : 'text-success', sub: 'Produits à 0 unité disponible', iconName: 'package-x', tone: 'danger' })}
+      ${kpiCard({ label: 'Unités disponibles', value: int(m.stockUnits), sub: 'Stock physique actuel en rayon', iconName: 'package-check', tone: 'primary' })}
+      ${kpiCard({ label: 'Stock vendu', value: int(m.totalProductsSold), sub: 'Unités écoulées sur la période', iconName: 'shopping-bag', tone: 'success' })}
+      ${kpiCard({ label: 'Alerte stock faible', value: int(m.lowStockCount), valueClass: m.lowStockCount > 0 ? 'text-warning' : 'text-success', sub: 'Produits sous le seuil minimal', iconName: 'alert-triangle', tone: 'warning' })}
     </div>
 
     <div class="toolbar">
@@ -35,7 +43,7 @@ export function renderStock(container) {
 
     ${
       tab === 'products'
-        ? renderProductsTable(m.filteredProducts)
+        ? renderProductsTable(m.filteredProducts, soldByProduct)
         : tab === 'moves'
           ? renderMovesTable(moves)
           : renderInventoryTable(m.filteredProducts)
@@ -73,7 +81,7 @@ export function renderStock(container) {
   );
 }
 
-function renderProductsTable(prods) {
+function renderProductsTable(prods, soldByProduct = {}) {
   if (!prods.length) {
     return `<div class="card">${emptyState({ iconName: 'boxes', title: 'Aucun produit enregistré', subtitle: 'Ajoutez vos produits avec prix d’achat, coût de revient et seuil d’alerte.' })}</div>`;
   }
@@ -88,7 +96,8 @@ function renderProductsTable(prods) {
               <th class="text-right">Coût revient</th>
               <th class="text-right">Prix vente</th>
               <th class="text-right">Marge unit.</th>
-              <th class="text-right">Dispo / Rés.</th>
+              <th class="text-right">Stock dispo</th>
+              <th class="text-right">Stock vendu</th>
               <th>État</th>
               <th class="text-right">Actions</th>
             </tr>
@@ -100,6 +109,7 @@ function renderProductsTable(prods) {
                 const c = st?.currency || 'XOF';
                 const unitMargin = num(p.salePrice) - num(p.landedCost || p.purchasePrice);
                 const marginRate = div(unitMargin, p.salePrice) * 100;
+                const qtySold = soldByProduct[p.id] || 0;
                 const stateBadge =
                   num(p.qtyAvailable) <= 0
                     ? badge('Rupture', 'danger')
@@ -116,7 +126,8 @@ function renderProductsTable(prods) {
                   <td class="text-right num">${money(p.landedCost || p.purchasePrice, c)}</td>
                   <td class="text-right num" style="font-weight:600">${money(p.salePrice, c)}</td>
                   <td class="text-right num text-success" style="font-weight:600">${money(unitMargin, c)} <span class="text-muted" style="font-weight:400">(${pct(marginRate, 0)})</span></td>
-                  <td class="text-right num"><strong>${int(p.qtyAvailable)}</strong> <span class="text-muted">/ ${int(p.qtyReserved)}</span></td>
+                  <td class="text-right num"><strong>${int(p.qtyAvailable)}</strong></td>
+                  <td class="text-right num text-primary" style="font-weight:600">${int(qtySold)}</td>
                   <td>${stateBadge}</td>
                   <td class="text-right" style="white-space:nowrap">
                     <button class="btn btn-ghost btn-icon" data-adjust-prod="${p.id}" title="Ajuster stock">${icon('sliders-horizontal')}</button>

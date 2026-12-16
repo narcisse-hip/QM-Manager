@@ -46,6 +46,7 @@ create table if not exists public.sales (
   id text primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
   store_id text references public.stores(id) on delete set null,
+  product_id text default '',
   date date not null,
   products_sold integer not null default 0,
   amount_collected numeric(14,2) not null default 0,

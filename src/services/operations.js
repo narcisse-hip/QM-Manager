@@ -295,7 +295,7 @@ export function deletePurchase(id) {
 }
 
 // =========================================================================
-// 5. VENTES — RAPPORTS JOURNALIERS PAR BOUTIQUE (WHATSAPP / COD / BOUTIQUE)
+// 5. VENTES — RAPPORTS JOURNALIERS PAR BOUTIQUE (SYNCHRONISÉ AVEC LE STOCK)
 // =========================================================================
 export function saveSaleReport(payload, id = null) {
   const productsSold = Math.max(0, Math.round(num(payload.productsSold)));
@@ -303,13 +303,16 @@ export function saveSaleReport(payload, id = null) {
   const deliveryCost = round2(num(payload.deliveryCost));
   const remainingAmount = round2(amountCollected - deliveryCost);
   const cogs = round2(num(payload.cogs || 0));
+  const productId = payload.productId || '';
 
   commit('Ventes', id ? 'Modification rapport' : 'Rapport journalier', `${productsSold} produit(s) — Restant ${remainingAmount}`, (st) => {
     if (!Array.isArray(st.sales)) st.sales = [];
+    const store = st.stores.find((s) => s.id === payload.storeId);
     const report = {
       id: id || uid('sal'),
       date: payload.date || todayStr(),
       storeId: payload.storeId,
+      productId,
       productsSold,
       amountCollected,
       deliveryCost,
@@ -321,15 +324,61 @@ export function saveSaleReport(payload, id = null) {
 
     if (id) {
       const idx = st.sales.findIndex((x) => x.id === id);
-      if (idx >= 0) st.sales[idx] = report;
+      if (idx >= 0) {
+        const prev = st.sales[idx];
+        // Restaure l'ancien stock si un produit était lié
+        if (prev.productId && num(prev.productsSold) > 0) {
+          const oldProd = st.products.find((p) => p.id === prev.productId);
+          if (oldProd) oldProd.qtyAvailable = num(oldProd.qtyAvailable) + num(prev.productsSold);
+        }
+        // Déduit le nouveau stock
+        if (productId && productsSold > 0) {
+          const newProd = st.products.find((p) => p.id === productId);
+          if (newProd) {
+            newProd.qtyAvailable = Math.max(0, num(newProd.qtyAvailable) - productsSold);
+            const delta = prev.productId === productId ? prev.productsSold - productsSold : -productsSold;
+            if (delta !== 0) {
+              st.stockMoves.unshift({
+                id: uid('sm'),
+                date: report.date,
+                productId: newProd.id,
+                storeId: report.storeId,
+                type: 'Ajustement vente',
+                qty: delta,
+                origin: store?.name || 'Stock',
+                destination: 'Clients',
+                reason: `Modification rapport ventes du ${report.date}`,
+              });
+            }
+          }
+        }
+        st.sales[idx] = report;
+      }
     } else {
       st.sales.unshift(report);
-      // Si un compte de trésorerie est sélectionné à la création, on crédite le montant restant
+      // Déduction automatique du stock disponible + mouvement de stock
+      if (productId && productsSold > 0) {
+        const prod = st.products.find((p) => p.id === productId);
+        if (prod) {
+          prod.qtyAvailable = Math.max(0, num(prod.qtyAvailable) - productsSold);
+          st.stockMoves.unshift({
+            id: uid('sm'),
+            date: report.date,
+            productId: prod.id,
+            storeId: report.storeId,
+            type: STOCK_MOVE_TYPES.SALE_OUT,
+            qty: -productsSold,
+            origin: store?.name || 'Stock',
+            destination: 'Clients',
+            reason: `Rapport ventes du ${report.date}${report.note ? ` — ${report.note}` : ''}`,
+          });
+        }
+      }
+      // Crédit optionnel de la trésorerie
       if (payload.creditTreasury && payload.accountId && remainingAmount > 0) {
         const acc = st.accounts.find((a) => a.id === payload.accountId);
         if (acc) {
           acc.balance = round2(num(acc.balance) + remainingAmount);
-          const store = st.stores.find((s) => s.id === payload.storeId);
           st.treasuryMoves.unshift({
             id: uid('tm'),
             date: report.date,
@@ -346,6 +395,26 @@ export function saveSaleReport(payload, id = null) {
 
 export function deleteSaleReport(id) {
   commit('Ventes', 'Suppression rapport', `Rapport #${id}`, (st) => {
+    const existing = (st.sales || []).find((x) => x.id === id);
+    // Réintègre automatiquement le stock disponible si le rapport supprimé était lié à un produit
+    if (existing?.productId && num(existing.productsSold) > 0) {
+      const prod = st.products.find((p) => p.id === existing.productId);
+      if (prod) {
+        prod.qtyAvailable = num(prod.qtyAvailable) + num(existing.productsSold);
+        const store = st.stores.find((s) => s.id === existing.storeId);
+        st.stockMoves.unshift({
+          id: uid('sm'),
+          date: todayStr(),
+          productId: prod.id,
+          storeId: existing.storeId,
+          type: STOCK_MOVE_TYPES.RETURN_IN,
+          qty: num(existing.productsSold),
+          origin: 'Clients',
+          destination: store?.name || 'Stock',
+          reason: `Annulation rapport ventes du ${existing.date}`,
+        });
+      }
+    }
     st.sales = (st.sales || []).filter((x) => x.id !== id);
   });
 }

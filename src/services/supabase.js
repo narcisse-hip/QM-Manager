@@ -195,6 +195,7 @@ export async function loadWorkspaceFromCloud(userId) {
       id: r.id,
       date: r.date,
       storeId: r.store_id,
+      productId: r.product_id || '',
       productsSold: num(r.products_sold),
       amountCollected: num(r.amount_collected),
       deliveryCost: num(r.delivery_cost),
@@ -397,14 +398,12 @@ export async function syncWorkspaceToCloud(userId, st) {
         alert_threshold: Math.round(num(p.alertThreshold)),
       }))
     ),
-    syncTable(
-      sb,
-      'sales',
-      userId,
-      (st.sales || []).map((s) => ({
+    (async () => {
+      const salesRows = (st.sales || []).map((s) => ({
         id: s.id,
         user_id: userId,
         store_id: fkStore(s.storeId),
+        product_id: s.productId || '',
         date: s.date || todayStr(),
         products_sold: Math.round(num(s.productsSold)),
         amount_collected: num(s.amountCollected),
@@ -413,8 +412,18 @@ export async function syncWorkspaceToCloud(userId, st) {
         cogs: num(s.cogs),
         account_id: s.accountId || '',
         note: s.note || '',
-      }))
-    ),
+      }));
+      try {
+        await syncTable(sb, 'sales', userId, salesRows);
+      } catch (err) {
+        if (String(err?.message || '').includes('product_id')) {
+          const fallbackRows = salesRows.map(({ product_id, ...rest }) => rest);
+          await syncTable(sb, 'sales', userId, fallbackRows);
+        } else {
+          throw err;
+        }
+      }
+    })(),
     syncTable(
       sb,
       'accounts',
