@@ -2,7 +2,7 @@
 import { DELIVERED, LOST_STATUSES, PENDING_STATUSES, ROLES_CONFIG, STOCK_MOVE_TYPES } from '../core/constants.js';
 import { buildDemoState } from '../core/demoData.js';
 import { commit, createEmptyState, getState, replaceState } from '../core/store.js';
-import { div, num, round2, todayStr, uid } from '../core/utils.js';
+import { convert, div, num, round2, todayStr, uid } from '../core/utils.js';
 
 // =========================================================================
 // 1. SYSTÈME (DÉMO / RÉEL / SAUVEGARDE JSON)
@@ -295,12 +295,13 @@ export function deletePurchase(id) {
 }
 
 // =========================================================================
-// 5. VENTES — RAPPORTS JOURNALIERS PAR BOUTIQUE (SYNCHRONISÉ AVEC LE STOCK)
+// 5. VENTES — RAPPORTS JOURNALIERS PAR BOUTIQUE (SYNCHRONISÉ STOCK & TRÉSORERIE)
 // =========================================================================
 export function saveSaleReport(payload, id = null) {
   const productsSold = Math.max(0, Math.round(num(payload.productsSold)));
   const amountCollected = round2(num(payload.amountCollected));
   const deliveryCost = round2(num(payload.deliveryCost));
+  // Montant net réellement disponible après déduction des frais de livraison
   const remainingAmount = round2(amountCollected - deliveryCost);
   const cogs = round2(num(payload.cogs || 0));
   let productId = payload.productId || '';
@@ -308,10 +309,17 @@ export function saveSaleReport(payload, id = null) {
   commit('Ventes', id ? 'Modification rapport' : 'Rapport journalier', `${productsSold} produit(s) — Restant ${remainingAmount}`, (st) => {
     if (!Array.isArray(st.sales)) st.sales = [];
     const store = st.stores.find((s) => s.id === payload.storeId);
+    const storeCur = store?.currency || 'XOF';
+
     if (!productId && payload.productId === undefined) {
       const storeProds = st.products.filter((p) => p.storeId === payload.storeId);
       if (storeProds.length === 1) productId = storeProds[0].id;
     }
+
+    const creditEnabled = payload.creditTreasury !== false && Boolean(payload.accountId);
+    const targetAcc = creditEnabled ? st.accounts.find((a) => a.id === payload.accountId) : null;
+    const creditInAccCur = targetAcc ? round2(convert(remainingAmount, storeCur, targetAcc.currency || 'XOF')) : 0;
+
     const report = {
       id: id || uid('sal'),
       date: payload.date || todayStr(),
@@ -322,7 +330,8 @@ export function saveSaleReport(payload, id = null) {
       deliveryCost,
       remainingAmount,
       cogs,
-      accountId: payload.accountId || '',
+      accountId: targetAcc ? targetAcc.id : '',
+      treasuryAmount: targetAcc ? creditInAccCur : 0,
       note: payload.note?.trim() || '',
     };
 
@@ -330,17 +339,16 @@ export function saveSaleReport(payload, id = null) {
       const idx = st.sales.findIndex((x) => x.id === id);
       if (idx >= 0) {
         const prev = st.sales[idx];
-        // Restaure l'ancien stock si un produit était lié
+        // 1. Stock : restaure l'ancien puis déduit le nouveau
         if (prev.productId && num(prev.productsSold) > 0) {
           const oldProd = st.products.find((p) => p.id === prev.productId);
           if (oldProd) oldProd.qtyAvailable = num(oldProd.qtyAvailable) + num(prev.productsSold);
         }
-        // Déduit le nouveau stock
         if (productId && productsSold > 0) {
           const newProd = st.products.find((p) => p.id === productId);
           if (newProd) {
             newProd.qtyAvailable = Math.max(0, num(newProd.qtyAvailable) - productsSold);
-            const delta = prev.productId === productId ? prev.productsSold - productsSold : -productsSold;
+            const delta = prev.productId === productId ? num(prev.productsSold) - productsSold : -productsSold;
             if (delta !== 0) {
               st.stockMoves.unshift({
                 id: uid('sm'),
@@ -356,11 +364,37 @@ export function saveSaleReport(payload, id = null) {
             }
           }
         }
+
+        // 2. Trésorerie : annule l'ancien crédit net puis applique le nouveau montant restant (après livraison)
+        if (prev.accountId) {
+          const oldAcc = st.accounts.find((a) => a.id === prev.accountId);
+          if (oldAcc) {
+            const oldStoreCur = st.stores.find((s) => s.id === prev.storeId)?.currency || 'XOF';
+            const prevNet = round2(num(prev.amountCollected) - num(prev.deliveryCost));
+            const oldCredited =
+              prev.treasuryAmount !== undefined
+                ? num(prev.treasuryAmount)
+                : round2(convert(prevNet, oldStoreCur, oldAcc.currency || 'XOF'));
+            oldAcc.balance = round2(num(oldAcc.balance) - oldCredited);
+          }
+        }
+        if (targetAcc && creditInAccCur !== 0) {
+          targetAcc.balance = round2(num(targetAcc.balance) + creditInAccCur);
+          st.treasuryMoves.unshift({
+            id: uid('tm'),
+            date: report.date,
+            type: creditInAccCur >= 0 ? 'Entrée' : 'Sortie',
+            accountId: targetAcc.id,
+            amount: Math.abs(creditInAccCur),
+            note: `Ajustement ventes nettes (après livraison) du ${report.date} — ${store?.name || 'Boutique'}`,
+          });
+        }
+
         st.sales[idx] = report;
       }
     } else {
       st.sales.unshift(report);
-      // Déduction automatique du stock disponible + mouvement de stock
+      // 1. Déduction automatique du stock disponible + mouvement de stock
       if (productId && productsSold > 0) {
         const prod = st.products.find((p) => p.id === productId);
         if (prod) {
@@ -378,20 +412,17 @@ export function saveSaleReport(payload, id = null) {
           });
         }
       }
-      // Crédit optionnel de la trésorerie
-      if (payload.creditTreasury && payload.accountId && remainingAmount > 0) {
-        const acc = st.accounts.find((a) => a.id === payload.accountId);
-        if (acc) {
-          acc.balance = round2(num(acc.balance) + remainingAmount);
-          st.treasuryMoves.unshift({
-            id: uid('tm'),
-            date: report.date,
-            type: 'Entrée',
-            accountId: acc.id,
-            amount: remainingAmount,
-            note: `Ventes du ${report.date} — ${store?.name || 'Boutique'}`,
-          });
-        }
+      // 2. Crédit automatique en trésorerie du MONTANT RESTANT (Encaissé − Livraison)
+      if (targetAcc && creditInAccCur !== 0) {
+        targetAcc.balance = round2(num(targetAcc.balance) + creditInAccCur);
+        st.treasuryMoves.unshift({
+          id: uid('tm'),
+          date: report.date,
+          type: creditInAccCur >= 0 ? 'Entrée' : 'Sortie',
+          accountId: targetAcc.id,
+          amount: Math.abs(creditInAccCur),
+          note: `Ventes nettes (après livraison) du ${report.date} — ${store?.name || 'Boutique'}`,
+        });
       }
     }
   });
@@ -400,12 +431,13 @@ export function saveSaleReport(payload, id = null) {
 export function deleteSaleReport(id) {
   commit('Ventes', 'Suppression rapport', `Rapport #${id}`, (st) => {
     const existing = (st.sales || []).find((x) => x.id === id);
-    // Réintègre automatiquement le stock disponible si le rapport supprimé était lié à un produit
+    const store = existing ? st.stores.find((s) => s.id === existing.storeId) : null;
+
+    // 1. Réintègre automatiquement le stock disponible si le rapport supprimé était lié à un produit
     if (existing?.productId && num(existing.productsSold) > 0) {
       const prod = st.products.find((p) => p.id === existing.productId);
       if (prod) {
         prod.qtyAvailable = num(prod.qtyAvailable) + num(existing.productsSold);
-        const store = st.stores.find((s) => s.id === existing.storeId);
         st.stockMoves.unshift({
           id: uid('sm'),
           date: todayStr(),
@@ -419,6 +451,30 @@ export function deleteSaleReport(id) {
         });
       }
     }
+
+    // 2. Annule le crédit en trésorerie si ce rapport avait crédité un compte
+    if (existing?.accountId) {
+      const acc = st.accounts.find((a) => a.id === existing.accountId);
+      if (acc) {
+        const prevNet = round2(num(existing.amountCollected) - num(existing.deliveryCost));
+        const credited =
+          existing.treasuryAmount !== undefined
+            ? num(existing.treasuryAmount)
+            : round2(convert(prevNet, store?.currency || 'XOF', acc.currency || 'XOF'));
+        if (credited !== 0) {
+          acc.balance = round2(num(acc.balance) - credited);
+          st.treasuryMoves.unshift({
+            id: uid('tm'),
+            date: todayStr(),
+            type: 'Sortie',
+            accountId: acc.id,
+            amount: Math.abs(credited),
+            note: `Annulation ventes du ${existing.date} — ${store?.name || 'Boutique'}`,
+          });
+        }
+      }
+    }
+
     st.sales = (st.sales || []).filter((x) => x.id !== id);
   });
 }
@@ -559,8 +615,10 @@ export function saveExpense(payload) {
       category = payload.customCategory.trim();
       if (!st.expenseCategories.includes(category)) st.expenseCategories.push(category);
     }
+    const storeCur = st.stores.find((s) => s.id === payload.storeId)?.currency || 'XOF';
     const acc = st.accounts.find((a) => a.id === payload.accountId);
-    if (acc) acc.balance = round2(num(acc.balance) - amt);
+    const debitInAccCur = acc ? round2(convert(amt, storeCur, acc.currency || 'XOF')) : amt;
+    if (acc) acc.balance = round2(num(acc.balance) - debitInAccCur);
 
     st.expenses.unshift({
       id: uid('exp'),
@@ -569,6 +627,7 @@ export function saveExpense(payload) {
       category,
       amount: amt,
       accountId: payload.accountId || '',
+      treasuryAmount: debitInAccCur,
       paymentMethod: acc?.name || 'Espèces',
       note: payload.note?.trim() || '',
     });
@@ -578,7 +637,7 @@ export function saveExpense(payload) {
         date: payload.date || todayStr(),
         type: 'Sortie',
         accountId: acc.id,
-        amount: amt,
+        amount: debitInAccCur,
         note: `Dépense : ${category}`,
       });
     }
@@ -590,7 +649,14 @@ export function deleteExpense(id) {
     const exp = st.expenses.find((x) => x.id === id);
     if (exp?.accountId) {
       const acc = st.accounts.find((a) => a.id === exp.accountId);
-      if (acc) acc.balance = round2(num(acc.balance) + num(exp.amount));
+      if (acc) {
+        const storeCur = st.stores.find((s) => s.id === exp.storeId)?.currency || 'XOF';
+        const refund =
+          exp.treasuryAmount !== undefined
+            ? num(exp.treasuryAmount)
+            : round2(convert(num(exp.amount), storeCur, acc.currency || 'XOF'));
+        acc.balance = round2(num(acc.balance) + refund);
+      }
     }
     st.expenses = st.expenses.filter((x) => x.id !== id);
   });
@@ -600,8 +666,10 @@ export function saveRevenue(payload) {
   let amt = round2(num(payload.amount));
   if (payload.category?.includes('Remboursement') && amt > 0) amt = -amt;
   commit('Finances', 'Recette / Avoir', `${payload.category} — ${amt}`, (st) => {
+    const storeCur = st.stores.find((s) => s.id === payload.storeId)?.currency || 'XOF';
     const acc = st.accounts.find((a) => a.id === payload.accountId);
-    if (acc) acc.balance = round2(num(acc.balance) + amt);
+    const deltaInAccCur = acc ? round2(convert(amt, storeCur, acc.currency || 'XOF')) : amt;
+    if (acc) acc.balance = round2(num(acc.balance) + deltaInAccCur);
     st.revenues.unshift({
       id: uid('rev'),
       storeId: payload.storeId || 'ALL',
@@ -609,6 +677,7 @@ export function saveRevenue(payload) {
       category: payload.category,
       amount: amt,
       accountId: payload.accountId || '',
+      treasuryAmount: deltaInAccCur,
       paymentMethod: acc?.name || 'Espèces',
       note: payload.note?.trim() || '',
     });
@@ -616,9 +685,9 @@ export function saveRevenue(payload) {
       st.treasuryMoves.unshift({
         id: uid('tm'),
         date: payload.date || todayStr(),
-        type: amt >= 0 ? 'Entrée' : 'Sortie',
+        type: deltaInAccCur >= 0 ? 'Entrée' : 'Sortie',
         accountId: acc.id,
-        amount: Math.abs(amt),
+        amount: Math.abs(deltaInAccCur),
         note: `${payload.category}${payload.note ? ' — ' + payload.note : ''}`,
       });
     }
@@ -630,7 +699,14 @@ export function deleteRevenue(id) {
     const rev = st.revenues.find((x) => x.id === id);
     if (rev?.accountId) {
       const acc = st.accounts.find((a) => a.id === rev.accountId);
-      if (acc) acc.balance = round2(num(acc.balance) - num(rev.amount));
+      if (acc) {
+        const storeCur = st.stores.find((s) => s.id === rev.storeId)?.currency || 'XOF';
+        const prevDelta =
+          rev.treasuryAmount !== undefined
+            ? num(rev.treasuryAmount)
+            : round2(convert(num(rev.amount), storeCur, acc.currency || 'XOF'));
+        acc.balance = round2(num(acc.balance) - prevDelta);
+      }
     }
     st.revenues = st.revenues.filter((x) => x.id !== id);
   });
@@ -656,8 +732,9 @@ export function transferBetweenAccounts({ fromId, toId, amount, date, note }) {
     const from = st.accounts.find((a) => a.id === fromId);
     const to = st.accounts.find((a) => a.id === toId);
     if (!from || !to) throw new Error('Compte introuvable.');
+    const convertedTo = round2(convert(amt, from.currency || 'XOF', to.currency || 'XOF'));
     from.balance = round2(num(from.balance) - amt);
-    to.balance = round2(num(to.balance) + amt);
+    to.balance = round2(num(to.balance) + convertedTo);
     st.treasuryMoves.unshift({
       id: uid('tm'),
       date: date || todayStr(),

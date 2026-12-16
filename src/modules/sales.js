@@ -281,30 +281,24 @@ function openSaleModal(id = null) {
           </div>
         </div>
 
-        <!-- Aperçu automatique du Montant Restant -->
+        <!-- Aperçu automatique du Montant Restant envoyé en Trésorerie -->
         <div style="padding:14px 16px;border-radius:14px;background:var(--success-soft);color:var(--success);display:flex;align-items:center;justify-content:space-between;gap:12px">
           <div>
-            <div style="font-size:12px;font-weight:600;opacity:0.85">Montant restant calculé automatiquement</div>
+            <div style="font-size:12px;font-weight:600;opacity:0.85">Montant net envoyé en trésorerie</div>
             <div style="font-size:11.5px;opacity:0.75">Montant encaissé − Frais de livraison</div>
           </div>
           <div class="font-display num" id="sale-remaining-preview" style="font-size:20px;font-weight:800">0</div>
         </div>
 
-        ${
-          !id
-            ? `
-          <div style="padding:12px 14px;border-radius:12px;background:var(--bg-subtle);display:flex;flex-direction:column;gap:8px">
-            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;cursor:pointer">
-              <input type="checkbox" name="creditTreasury" value="1" id="sale-credit-cb" />
-              <span>Créditer automatiquement le montant restant sur un compte de trésorerie</span>
-            </label>
-            <select name="accountId" id="sale-acc-sel" class="select" style="display:none">
-              ${st.accounts.map((a) => `<option value="${a.id}">${esc(a.name)} (${money(a.balance, a.currency)})</option>`).join('')}
-            </select>
-          </div>
-        `
-            : ''
-        }
+        <div style="padding:12px 14px;border-radius:12px;background:var(--bg-subtle);display:flex;flex-direction:column;gap:8px">
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer">
+            <input type="checkbox" name="creditTreasury" value="1" id="sale-credit-cb" ${!id || s.accountId ? 'checked' : ''} />
+            <span>Créditer ce montant net (après livraison) sur la trésorerie disponible</span>
+          </label>
+          <select name="accountId" id="sale-acc-sel" class="select" style="${!id || s.accountId ? 'display:block' : 'display:none'}">
+            ${st.accounts.map((a) => `<option value="${a.id}" ${s.accountId === a.id ? 'selected' : ''}>${esc(a.name)} (${money(a.balance, a.currency)})</option>`).join('')}
+          </select>
+        </div>
 
         <div>
           <label class="field-label">Note / Détail (WhatsApp, livreur...)</label>

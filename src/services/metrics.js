@@ -36,7 +36,7 @@ export function computeMetrics() {
     const cur = store?.currency || 'XOF';
     const collected = toDisplay(s.amountCollected, cur);
     const delivery = toDisplay(s.deliveryCost, cur);
-    const remaining = s.remainingAmount !== undefined ? toDisplay(s.remainingAmount, cur) : collected - delivery;
+    const remaining = collected - delivery;
     const cogs = toDisplay(s.cogs || 0, cur);
 
     caEncaisse += collected;
@@ -183,7 +183,7 @@ export function computeStorePerformance() {
     const caNative = sales.reduce((acc, s) => acc + num(s.amountCollected), 0);
     const deliveryNative = sales.reduce((acc, s) => acc + num(s.deliveryCost), 0);
     const remainingNative = sales.reduce(
-      (acc, s) => acc + (s.remainingAmount !== undefined ? num(s.remainingAmount) : num(s.amountCollected) - num(s.deliveryCost)),
+      (acc, s) => acc + (num(s.amountCollected) - num(s.deliveryCost)),
       0
     );
     const cogsNative = sales.reduce((acc, s) => acc + num(s.cogs || 0), 0);
