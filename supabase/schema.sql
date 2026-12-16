@@ -221,3 +221,8 @@ create index if not exists idx_sales_user_date on public.sales(user_id, date des
 create index if not exists idx_expenses_user_date on public.expenses(user_id, date desc);
 create index if not exists idx_products_user_store on public.products(user_id, store_id);
 create index if not exists idx_audit_user_ts on public.audit_logs(user_id, timestamp desc);
+
+-- Privilèges PostgreSQL pour les utilisateurs connectés (indispensable avec RLS)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
