@@ -5,8 +5,10 @@ import { esc, fmtDate, money, num, pct, todayStr } from '../core/utils.js';
 import { badge, closeModal, confirmDialog, emptyState, icon, kpiCard, openModal, showToast } from '../layout/ui.js';
 import { computeMetrics } from '../services/metrics.js';
 import {
+  deleteAccount,
   deleteExpense,
   deleteRevenue,
+  resetTreasuryToZero,
   saveAccount,
   saveExpense,
   saveRevenue,
@@ -61,6 +63,36 @@ export function renderFinance(container) {
   container.querySelector('#btn-new-revenue')?.addEventListener('click', () => openRevenueModal());
   container.querySelector('#btn-new-account')?.addEventListener('click', () => openAccountModal());
   container.querySelector('#btn-transfer-acc')?.addEventListener('click', () => openTransferAccountModal());
+  container.querySelector('#btn-reset-treasury')?.addEventListener('click', () => {
+    confirmDialog({
+      title: 'Remettre toute la trésorerie à 0 ?',
+      message: 'Tous vos comptes de trésorerie seront remis à <strong>0</strong> et l’historique des mouvements de trésorerie sera vidé. Vos ventes et dépenses resteront intactes.',
+      confirmLabel: 'Remettre à 0',
+      danger: true,
+      onConfirm: () => {
+        resetTreasuryToZero();
+        showToast('Soldes de trésorerie remis à 0', 'success');
+      },
+    });
+  });
+  container.querySelectorAll('[data-edit-acc]').forEach((b) =>
+    b.addEventListener('click', () => openAccountModal(b.dataset.editAcc))
+  );
+  container.querySelectorAll('[data-del-acc]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const acc = getAccount(b.dataset.delAcc);
+      if (!acc) return;
+      confirmDialog({
+        title: `Supprimer le compte « ${acc.name} » ?`,
+        message: 'Ce compte de trésorerie sera supprimé de votre espace.',
+        confirmLabel: 'Supprimer',
+        onConfirm: () => {
+          deleteAccount(acc.id);
+          showToast('Compte supprimé', 'warning');
+        },
+      });
+    })
+  );
 
   container.querySelectorAll('[data-del-exp]').forEach((b) =>
     b.addEventListener('click', () => {
@@ -201,20 +233,29 @@ function renderRevenuesTable(revenues) {
 function renderTreasury(st) {
   return `
     <div style="display:flex;flex-direction:column;gap:16px">
-      <div class="toolbar-group">
-        <button class="btn btn-secondary" id="btn-new-account">${icon('plus')} Nouveau compte</button>
-        <button class="btn btn-primary" id="btn-transfer-acc">${icon('arrow-left-right')} Transfert entre comptes</button>
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <button class="btn btn-secondary" id="btn-new-account">${icon('plus')} Nouveau compte</button>
+          <button class="btn btn-primary" id="btn-transfer-acc">${icon('arrow-left-right')} Transfert entre comptes</button>
+        </div>
+        <button class="btn btn-secondary btn-sm text-danger" id="btn-reset-treasury">${icon('rotate-ccw')} Remettre les soldes à 0</button>
       </div>
       <div class="grid-kpi-4">
         ${st.accounts
-          .map((a) =>
-            kpiCard({
-              label: `${a.type}`,
-              value: money(a.balance, a.currency),
-              sub: esc(a.name),
-              iconName: a.type === 'Banque' ? 'building-2' : a.type === 'Mobile Money' ? 'smartphone' : 'wallet',
-              tone: 'primary',
-            })
+          .map(
+            (a) => `
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">${esc(a.type)}</span>
+              <div style="display:flex;align-items:center;gap:2px">
+                <button class="btn btn-ghost btn-icon" data-edit-acc="${a.id}" title="Modifier le solde">${icon('pencil')}</button>
+                <button class="btn btn-ghost btn-icon text-danger" data-del-acc="${a.id}" title="Supprimer">${icon('trash-2')}</button>
+              </div>
+            </div>
+            <div class="kpi-value num">${money(a.balance, a.currency)}</div>
+            <div class="kpi-sub">${esc(a.name)}</div>
+          </div>
+        `
           )
           .join('')}
       </div>
@@ -379,45 +420,47 @@ function openRevenueModal() {
   );
 }
 
-function openAccountModal() {
+function openAccountModal(id = null) {
+  const existing = id ? getAccount(id) : null;
+  const a = existing || { name: '', type: ACCOUNT_TYPES[0], currency: 'XOF', balance: 0 };
   openModal(
-    'Nouveau compte de trésorerie',
+    id ? `Modifier le compte — ${a.name}` : 'Nouveau compte de trésorerie',
     `
       <form id="acc-form" style="display:flex;flex-direction:column;gap:14px">
         <div class="grid-form-2">
           <div>
             <label class="field-label">Nom du compte *</label>
-            <input required name="name" class="input" placeholder="ex: EcoBank Togo" />
+            <input required name="name" class="input" value="${esc(a.name)}" placeholder="ex: EcoBank Togo" />
           </div>
           <div>
             <label class="field-label">Type *</label>
             <select name="type" class="select">
-              ${ACCOUNT_TYPES.map((t) => `<option value="${t}">${t}</option>`).join('')}
+              ${ACCOUNT_TYPES.map((t) => `<option value="${t}" ${a.type === t ? 'selected' : ''}>${t}</option>`).join('')}
             </select>
           </div>
           <div>
             <label class="field-label">Devise</label>
             <select name="currency" class="select">
-              ${CURRENCIES.map((c) => `<option value="${c.code}">${c.label}</option>`).join('')}
+              ${CURRENCIES.map((c) => `<option value="${c.code}" ${a.currency === c.code ? 'selected' : ''}>${c.label}</option>`).join('')}
             </select>
           </div>
           <div>
-            <label class="field-label">Solde initial</label>
-            <input type="number" step="any" name="balance" class="input" value="0" />
+            <label class="field-label">${id ? 'Solde actuel' : 'Solde initial'}</label>
+            <input type="number" step="any" name="balance" class="input" value="${a.balance}" />
           </div>
         </div>
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" data-close-modal>Annuler</button>
-          <button type="submit" class="btn btn-primary">Créer le compte</button>
+          <button type="submit" class="btn btn-primary">${id ? 'Enregistrer' : 'Créer le compte'}</button>
         </div>
       </form>
     `,
     (root) => {
       root.querySelector('#acc-form')?.addEventListener('submit', (e) => {
         e.preventDefault();
-        saveAccount(Object.fromEntries(new FormData(e.target).entries()));
+        saveAccount(Object.fromEntries(new FormData(e.target).entries()), id);
         closeModal();
-        showToast('Compte créé', 'success');
+        showToast(id ? 'Compte mis à jour' : 'Compte créé', 'success');
       });
     }
   );

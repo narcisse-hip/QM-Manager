@@ -712,15 +712,36 @@ export function deleteRevenue(id) {
   });
 }
 
-export function saveAccount(payload) {
-  commit('Trésorerie', 'Nouveau compte', payload.name, (st) => {
-    st.accounts.push({
-      id: uid('acc'),
+export function saveAccount(payload, id = null) {
+  commit('Trésorerie', id ? 'Modification compte' : 'Nouveau compte', payload.name, (st) => {
+    const data = {
+      id: id || uid('acc'),
       name: payload.name.trim(),
       type: payload.type,
       currency: payload.currency || 'XOF',
       balance: round2(num(payload.balance)),
+    };
+    if (id) {
+      const idx = st.accounts.findIndex((a) => a.id === id);
+      if (idx >= 0) st.accounts[idx] = data;
+    } else {
+      st.accounts.push(data);
+    }
+  });
+}
+
+export function deleteAccount(id) {
+  commit('Trésorerie', 'Suppression compte', `Compte #${id}`, (st) => {
+    st.accounts = st.accounts.filter((a) => a.id !== id);
+  });
+}
+
+export function resetTreasuryToZero() {
+  commit('Trésorerie', 'Réinitialisation', 'Tous les soldes de trésorerie remis à 0', (st) => {
+    st.accounts.forEach((a) => {
+      a.balance = 0;
     });
+    st.treasuryMoves = [];
   });
 }
 
