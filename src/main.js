@@ -86,7 +86,6 @@ async function enterCloudSession(session) {
         console.warn('Erreur rafraîchissement temps réel:', err);
       }
     });
-    showToast('Connecté à Supabase (PostgreSQL)', 'success');
   } catch (err) {
     console.error('Erreur chargement Supabase:', err);
     ui.syncStatus = 'error';

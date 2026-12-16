@@ -100,21 +100,6 @@ function triggerCloudSync() {
   scheduleCloudSync(ui.authUser.id, state, (status, errMsg = '') => {
     ui.syncStatus = status;
     ui.syncError = errMsg || '';
-    const badgeEl = document.getElementById('cloud-sync-pill');
-    if (badgeEl) {
-      badgeEl.textContent =
-        status === 'syncing'
-          ? 'Sync...'
-          : status === 'synced'
-            ? 'Cloud OK'
-            : status === 'error'
-              ? 'Erreur sync'
-              : 'Local';
-      badgeEl.title = errMsg || 'Synchronisation Supabase';
-      badgeEl.className = `badge ${
-        status === 'synced' ? 'tone-success' : status === 'error' ? 'tone-danger' : 'tone-primary'
-      }`;
-    }
   });
 }
 

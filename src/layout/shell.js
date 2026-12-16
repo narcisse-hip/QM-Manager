@@ -40,7 +40,6 @@ export function mountShell() {
               ${icon('menu')}
             </button>
             <h1 class="topbar-title" id="page-title">Vue d'ensemble</h1>
-            <span id="cloud-sync-pill" class="badge tone-primary" style="cursor:default"></span>
           </div>
           <div class="topbar-controls">
             <select id="global-store-filter" class="select select-compact" aria-label="Boutique"></select>
@@ -126,24 +125,6 @@ export function renderShellChrome() {
   if (!canAccessModule(ui.view)) {
     const firstAllowed = MODULES.find((mod) => canAccessModule(mod.id));
     ui.view = firstAllowed ? firstAllowed.id : 'sales';
-  }
-
-  // Pastille discrète d'état Cloud dans la topbar
-  const syncEl = document.getElementById('cloud-sync-pill');
-  if (syncEl) {
-    const status = ui.syncStatus;
-    syncEl.textContent =
-      status === 'syncing'
-        ? 'Sync...'
-        : status === 'synced'
-          ? 'Cloud OK'
-          : status === 'error'
-            ? 'Erreur sync'
-            : 'Local';
-    syncEl.title = ui.syncError || (status === 'synced' ? 'Connecté à Supabase (PostgreSQL)' : 'Stockage local');
-    syncEl.className = `badge ${
-      status === 'synced' ? 'tone-success' : status === 'error' ? 'tone-danger' : 'tone-neutral'
-    }`;
   }
 
   // Navigation groupée style Oskool
