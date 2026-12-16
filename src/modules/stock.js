@@ -13,11 +13,18 @@ export function renderStock(container) {
   const st = getState();
   const moves = st.stockMoves.filter((mv) => matchesStore(mv.storeId));
 
-  // Calcul du stock vendu par produit (depuis les rapports de vente)
+  // Calcul du stock vendu par produit (synchronisé avec la période et la boutique filtrées)
   const soldByProduct = {};
-  for (const s of st.sales || []) {
+  for (const s of m.filteredSales || []) {
     if (s.productId) {
       soldByProduct[s.productId] = (soldByProduct[s.productId] || 0) + num(s.productsSold);
+    } else {
+      // Si la boutique ne possède qu'un seul produit, on attribue automatiquement la vente à ce produit
+      const storeProds = st.products.filter((p) => p.storeId === s.storeId);
+      if (storeProds.length === 1) {
+        const pid = storeProds[0].id;
+        soldByProduct[pid] = (soldByProduct[pid] || 0) + num(s.productsSold);
+      }
     }
   }
 

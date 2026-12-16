@@ -303,11 +303,15 @@ export function saveSaleReport(payload, id = null) {
   const deliveryCost = round2(num(payload.deliveryCost));
   const remainingAmount = round2(amountCollected - deliveryCost);
   const cogs = round2(num(payload.cogs || 0));
-  const productId = payload.productId || '';
+  let productId = payload.productId || '';
 
   commit('Ventes', id ? 'Modification rapport' : 'Rapport journalier', `${productsSold} produit(s) — Restant ${remainingAmount}`, (st) => {
     if (!Array.isArray(st.sales)) st.sales = [];
     const store = st.stores.find((s) => s.id === payload.storeId);
+    if (!productId && payload.productId === undefined) {
+      const storeProds = st.products.filter((p) => p.storeId === payload.storeId);
+      if (storeProds.length === 1) productId = storeProds[0].id;
+    }
     const report = {
       id: id || uid('sal'),
       date: payload.date || todayStr(),
