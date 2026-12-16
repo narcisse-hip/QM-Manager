@@ -1,20 +1,19 @@
-// Écran d'Authentification sécurisé (Connexion / Inscription Supabase + Configuration Supabase + Accès Démo local)
-import qmLogoUrl from '../assets/qm-logo.png';
+// Écran d'Authentification strictement privé (Compte administrateur unique — aucune inscription publique)
+import logoDarkUrl from '../assets/logo-dark.png';
+import logoLightUrl from '../assets/logo-light.png';
 import { setTheme, ui } from '../core/store.js';
 import { esc } from '../core/utils.js';
 import {
   getSupabaseConfig,
   saveSupabaseConfig,
   signInWithEmail,
-  signUpWithEmail,
 } from '../services/supabase.js';
 import { icon, refreshIcons } from './ui.js';
 
 export function renderAuthScreen({ onAuthenticated, onContinueLocal }) {
   const root = document.getElementById('app');
-  let mode = 'login'; // 'login' | 'signup' | 'config'
   const cfg = getSupabaseConfig();
-  if (!cfg.configured) mode = 'config';
+  let mode = cfg.configured ? 'login' : 'config';
 
   const draw = (errorMsg = '', infoMsg = '') => {
     const currentCfg = getSupabaseConfig();
@@ -27,16 +26,15 @@ export function renderAuthScreen({ onAuthenticated, onContinueLocal }) {
         <div class="card auth-card">
           <div style="display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:22px">
             <div class="brand-logo-wrap" style="margin-bottom:6px">
-              <img src="${qmLogoUrl}" alt="QM Manager" style="height:34px;width:auto;object-fit:contain" />
+              <img src="${logoLightUrl}" alt="Q Manager" class="logo-light" style="height:30px;width:auto;object-fit:contain" />
+              <img src="${logoDarkUrl}" alt="Q Manager" class="logo-dark" style="height:30px;width:auto;object-fit:contain" />
             </div>
-            <div class="brand-tagline">Quality Market</div>
+            <div class="brand-tagline">By Quality Market</div>
             <p style="margin:10px 0 0;font-size:13px;color:var(--text-muted)">
               ${
                 mode === 'config'
-                  ? 'Connectez votre projet Supabase (PostgreSQL) pour activer le cloud sécurisé.'
-                  : mode === 'signup'
-                    ? 'Créez votre compte administrateur pour démarrer votre espace.'
-                    : 'Connectez-vous à votre espace de gestion multi-boutiques.'
+                  ? 'Connectez votre projet Supabase (PostgreSQL) pour activer votre espace privé.'
+                  : 'Connectez-vous à votre espace administrateur.'
               }
             </p>
           </div>
@@ -66,38 +64,18 @@ export function renderAuthScreen({ onAuthenticated, onContinueLocal }) {
                   </div>
                   <button type="submit" class="btn btn-primary" style="width:100%;padding:11px">Enregistrer & Connecter Supabase</button>
                 </form>
-                <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;text-align:center">
+                <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border);text-align:center">
                   <button type="button" class="btn btn-secondary" id="btn-local-demo" style="width:100%">
-                    ${icon('laptop')} Continuer en mode local (sans cloud)
+                    ${icon('laptop')} Continuer en mode local
                   </button>
-                  <div style="font-size:11.5px;color:var(--text-muted)">
-                    Le script SQL des 14 tables est prêt dans <code>supabase/schema.sql</code>.
-                  </div>
                 </div>
               `
               : `
-                ${
-                  !currentCfg.fromEnv
-                    ? `
-                  <div class="tabs" style="width:100%;margin-bottom:16px;justify-content:center">
-                    <button type="button" class="tab-btn ${mode === 'login' ? 'active' : ''}" data-auth-mode="login" style="flex:1">Connexion</button>
-                    <button type="button" class="tab-btn ${mode === 'signup' ? 'active' : ''}" data-auth-mode="signup" style="flex:1">Créer un compte</button>
-                  </div>
-                `
-                    : `<div style="display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:16px;font-size:12px;font-weight:600;color:var(--primary-text)">${icon('lock')}<span>Accès privé administrateur</span></div>`
-                }
+                <div style="display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:16px;font-size:12px;font-weight:600;color:var(--primary-text)">
+                  ${icon('lock')}<span>Accès privé administrateur</span>
+                </div>
 
                 <form id="auth-form" style="display:flex;flex-direction:column;gap:14px">
-                  ${
-                    mode === 'signup' && !currentCfg.fromEnv
-                      ? `
-                    <div>
-                      <label class="field-label">Nom complet *</label>
-                      <input required name="fullName" class="input" placeholder="ex: Narcisse" />
-                    </div>
-                  `
-                      : ''
-                  }
                   <div>
                     <label class="field-label">Adresse email *</label>
                     <input required type="email" name="email" class="input" placeholder="vous@entreprise.com" autocomplete="email" />
@@ -107,20 +85,9 @@ export function renderAuthScreen({ onAuthenticated, onContinueLocal }) {
                     <input required type="password" minlength="6" name="password" class="input" placeholder="••••••••" autocomplete="current-password" />
                   </div>
                   <button type="submit" class="btn btn-primary" id="auth-submit-btn" style="width:100%;padding:11px">
-                    ${mode === 'signup' && !currentCfg.fromEnv ? 'Créer mon espace' : 'Se connecter'}
+                    Se connecter
                   </button>
                 </form>
-
-                ${
-                  !currentCfg.fromEnv
-                    ? `
-                  <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                    <button type="button" class="btn btn-ghost btn-sm" id="btn-edit-sb">${icon('database')} Configurer Supabase</button>
-                    <button type="button" class="btn btn-ghost btn-sm" id="btn-local-demo">Mode local</button>
-                  </div>
-                `
-                    : ''
-                }
               `
           }
         </div>
@@ -134,18 +101,6 @@ export function renderAuthScreen({ onAuthenticated, onContinueLocal }) {
       draw(errorMsg, infoMsg);
     });
 
-    root.querySelectorAll('[data-auth-mode]').forEach((b) =>
-      b.addEventListener('click', () => {
-        mode = b.dataset.authMode;
-        draw();
-      })
-    );
-
-    root.querySelector('#btn-edit-sb')?.addEventListener('click', () => {
-      mode = 'config';
-      draw();
-    });
-
     root.querySelector('#btn-local-demo')?.addEventListener('click', () => {
       onContinueLocal();
     });
@@ -155,7 +110,7 @@ export function renderAuthScreen({ onAuthenticated, onContinueLocal }) {
       const fd = new FormData(e.target);
       saveSupabaseConfig(fd.get('url'), fd.get('anonKey'));
       mode = 'login';
-      draw('', 'Projet Supabase enregistré ! Connectez-vous ou créez votre compte.');
+      draw('', 'Projet Supabase enregistré ! Connectez-vous avec votre compte administrateur.');
     });
 
     root.querySelector('#auth-form')?.addEventListener('submit', async (e) => {
@@ -164,27 +119,16 @@ export function renderAuthScreen({ onAuthenticated, onContinueLocal }) {
       const fd = new FormData(e.target);
       const email = String(fd.get('email') || '').trim();
       const password = String(fd.get('password') || '');
-      const fullName = String(fd.get('fullName') || '').trim();
 
       if (btn) {
         btn.disabled = true;
         btn.textContent = 'Connexion en cours...';
       }
       try {
-        if (mode === 'signup') {
-          const res = await signUpWithEmail(email, password, fullName);
-          if (res?.session) {
-            onAuthenticated(res.session);
-          } else {
-            mode = 'login';
-            draw('', 'Compte créé ! Vérifiez votre boîte mail pour confirmer puis connectez-vous.');
-          }
-        } else {
-          const session = await signInWithEmail(email, password);
-          onAuthenticated(session);
-        }
+        const session = await signInWithEmail(email, password);
+        onAuthenticated(session);
       } catch (err) {
-        draw(err?.message || 'Identifiants incorrects ou erreur de connexion.');
+        draw(err?.message || 'Identifiants incorrects ou accès refusé.');
       }
     });
   };

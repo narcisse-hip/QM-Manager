@@ -79,15 +79,10 @@ export function renderSales(container) {
                 .map(
                   (s) => `
                 <div style="border:1px solid var(--border);border-radius:16px;padding:16px;background:var(--bg-hover);display:flex;flex-direction:column;gap:12px">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-                    <div style="display:flex;align-items:center;gap:10px;min-width:0">
-                      <span style="width:36px;height:36px;border-radius:11px;background:${esc(s.store.color)};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;flex-shrink:0">
-                        ${esc(s.store.initials)}
-                      </span>
-                      <div style="min-width:0">
-                        <div style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.store.name)}</div>
-                        <div style="font-size:11.5px;color:var(--text-muted)">${int(s.reportsCount)} jour(s) • ${int(s.productsSold)} vendu(s)</div>
-                      </div>
+                  <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
+                    <div style="min-width:0">
+                      <div style="font-weight:700;font-size:14.5px;line-height:1.3;word-break:break-word">${esc(s.store.name)}</div>
+                      <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">${int(s.reportsCount)} jour(s) • ${int(s.productsSold)} vendu(s)</div>
                     </div>
                     ${badge(s.store.currency, 'neutral')}
                   </div>
@@ -157,14 +152,7 @@ export function renderSales(container) {
                       return `
                       <tr>
                         <td style="font-weight:600;white-space:nowrap">${fmtDate(s.date)}</td>
-                        <td>
-                          <div style="display:flex;align-items:center;gap:8px">
-                            <span style="width:26px;height:26px;border-radius:8px;background:${esc(st?.color || '#0099FF')};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:10px;flex-shrink:0">
-                              ${esc(st?.initials || '?')}
-                            </span>
-                            <span style="font-weight:600">${esc(st?.name || 'Boutique')}</span>
-                          </div>
-                        </td>
+                        <td style="font-weight:600">${esc(st?.name || 'Boutique')}</td>
                         <td class="text-right num"><strong>${int(s.productsSold)}</strong></td>
                         <td class="text-right num" style="font-weight:600">${money(s.amountCollected, c)}</td>
                         <td class="text-right num text-warning" style="font-weight:600">−${money(s.deliveryCost, c)}</td>

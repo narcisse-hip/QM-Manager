@@ -1,5 +1,6 @@
-// Shell principal inspiré d'Oskool : Logo QM officiel, sidebar pill bleue, topbar épurée avec cloche d'alertes
-import qmLogoUrl from '../assets/qm-logo.png';
+// Shell principal inspiré d'Oskool : Logos clair/sombre, sidebar pill bleue, topbar épurée
+import logoDarkUrl from '../assets/logo-dark.png';
+import logoLightUrl from '../assets/logo-light.png';
 import { APP_NAME, MODULES, PERIODS } from '../core/constants.js';
 import {
   canAccessModule,
@@ -24,9 +25,10 @@ export function mountShell() {
         <div class="sidebar-brand">
           <div class="brand-stack">
             <div class="brand-logo-wrap">
-              <img src="${qmLogoUrl}" alt="QM Manager" class="brand-logo-img" />
+              <img src="${logoLightUrl}" alt="Q Manager" class="brand-logo-img logo-light" />
+              <img src="${logoDarkUrl}" alt="Q Manager" class="brand-logo-img logo-dark" />
             </div>
-            <div class="brand-tagline">Quality Market</div>
+            <div class="brand-tagline">By Quality Market</div>
           </div>
         </div>
         <nav class="sidebar-nav" id="sidebar-nav"></nav>
