@@ -28,12 +28,12 @@ function safeLSSet(k, v) {
 }
 
 function normalizeSupabaseUrl(raw = '') {
-  const s = String(raw || '').trim();
+  const s = String(raw || '').trim().replace(/^['"]+|['"]+$/g, '').trim();
   if (!s) return '';
   try {
-    return new URL(s).origin;
+    return new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`).origin;
   } catch {
-    return s.replace(/\/+$/, '');
+    return s.replace(/\/(rest|auth|storage)\/v1.*$/i, '').replace(/\/+$/, '');
   }
 }
 
@@ -41,16 +41,16 @@ export function getSupabaseConfig() {
   const envUrl = import.meta.env?.VITE_SUPABASE_URL || '';
   const envKey = import.meta.env?.VITE_SUPABASE_ANON_KEY || '';
   const validEnvUrl = envUrl && !envUrl.includes('votre-projet') ? normalizeSupabaseUrl(envUrl) : '';
-  const validEnvKey = envKey && !envKey.includes('votre-cle') ? envKey.trim() : '';
+  const validEnvKey = envKey && !envKey.includes('votre-cle') ? envKey.trim().replace(/^['"]+|['"]+$/g, '') : '';
   const fromEnv = Boolean(validEnvUrl && validEnvKey);
   const url = validEnvUrl || normalizeSupabaseUrl(safeLSGet(CFG_URL_KEY));
-  const anonKey = validEnvKey || safeLSGet(CFG_KEY_KEY).trim();
+  const anonKey = validEnvKey || safeLSGet(CFG_KEY_KEY).trim().replace(/^['"]+|['"]+$/g, '');
   return { url, anonKey, configured: Boolean(url && anonKey), fromEnv };
 }
 
 export function saveSupabaseConfig(url, anonKey) {
-  safeLSSet(CFG_URL_KEY, (url || '').trim());
-  safeLSSet(CFG_KEY_KEY, (anonKey || '').trim());
+  safeLSSet(CFG_URL_KEY, normalizeSupabaseUrl(url));
+  safeLSSet(CFG_KEY_KEY, (anonKey || '').trim().replace(/^['"]+|['"]+$/g, ''));
   client = null;
   return getSupabaseClient();
 }
@@ -95,7 +95,10 @@ export async function signUpWithEmail(email, password, fullName = '') {
   const { data, error } = await sb.auth.signUp({
     email,
     password,
-    options: { data: { full_name: fullName.trim() } },
+    options: {
+      data: { full_name: fullName.trim() },
+      emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+    },
   });
   if (error) throw error;
   return data;
