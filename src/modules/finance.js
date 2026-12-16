@@ -26,7 +26,7 @@ export function renderFinance(container) {
       ${kpiCard({ label: 'Revenu total réalisé', value: money(m.totalRevenueRealized, cur), sub: `CA livré + autres recettes`, iconName: 'arrow-down-left', tone: 'primary' })}
       ${kpiCard({ label: 'Total dépenses', value: money(m.totalExpenses, cur), sub: `Opérationnel : ${money(m.opExpenses, cur)} • Pub : ${money(m.adExpenses, cur)}`, iconName: 'arrow-up-right', tone: 'danger' })}
       ${kpiCard({ label: 'Bénéfice net réalisé', value: money(m.netProfitRealized, cur, { sign: true }), valueClass: m.netProfitRealized >= 0 ? 'text-success' : 'text-danger', sub: `Marge nette : ${pct(m.netMarginPct)}`, iconName: 'trending-up', tone: m.netProfitRealized >= 0 ? 'success' : 'danger' })}
-      ${kpiCard({ label: 'Trésorerie disponible', value: money(m.totalTreasury, cur), sub: `${st.accounts.length} compte(s) actifs`, iconName: 'landmark', tone: 'info' })}
+      ${kpiCard({ label: 'Trésorerie disponible', value: money(m.totalTreasury, cur), sub: 'Banque Principale (compte unique)', iconName: 'landmark', tone: 'info' })}
     </div>
 
     <div class="toolbar">
@@ -34,7 +34,7 @@ export function renderFinance(container) {
         <button class="tab-btn ${tab === 'pnl' ? 'active' : ''}" data-tab="pnl">Compte de Résultat</button>
         <button class="tab-btn ${tab === 'expenses' ? 'active' : ''}" data-tab="expenses">Dépenses (${m.filteredExpenses.length})</button>
         <button class="tab-btn ${tab === 'revenues' ? 'active' : ''}" data-tab="revenues">Autres Recettes (${m.filteredRevenues.length})</button>
-        <button class="tab-btn ${tab === 'treasury' ? 'active' : ''}" data-tab="treasury">Trésorerie (${st.accounts.length})</button>
+        <button class="tab-btn ${tab === 'treasury' ? 'active' : ''}" data-tab="treasury">Trésorerie</button>
       </div>
       <div class="toolbar-group">
         <button class="btn btn-secondary" id="btn-new-revenue">${icon('plus-circle')} Recette / Avoir</button>
@@ -231,34 +231,34 @@ function renderRevenuesTable(revenues) {
 }
 
 function renderTreasury(st) {
+  const mainAcc = st.accounts[0];
   return `
     <div style="display:flex;flex-direction:column;gap:16px">
       <div class="toolbar">
-        <div class="toolbar-group">
-          <button class="btn btn-secondary" id="btn-new-account">${icon('plus')} Nouveau compte</button>
-          <button class="btn btn-primary" id="btn-transfer-acc">${icon('arrow-left-right')} Transfert entre comptes</button>
+        <div>
+          <h3 class="card-title">Compte Unique — Banque Principale</h3>
+          <div class="card-sub">Toutes vos ventes nettes (après livraison), recettes et dépenses sont centralisées sur ce compte.</div>
         </div>
-        <button class="btn btn-secondary btn-sm text-danger" id="btn-reset-treasury">${icon('rotate-ccw')} Remettre les soldes à 0</button>
+        <div class="toolbar-group">
+          ${mainAcc ? `<button class="btn btn-secondary btn-sm" data-edit-acc="${mainAcc.id}">${icon('pencil')} Modifier le solde</button>` : ''}
+          <button class="btn btn-secondary btn-sm text-danger" id="btn-reset-treasury">${icon('rotate-ccw')} Remettre à 0</button>
+        </div>
       </div>
-      <div class="grid-kpi-4">
-        ${st.accounts
-          .map(
-            (a) => `
-          <div class="kpi-card">
-            <div class="kpi-top">
-              <span class="kpi-label">${esc(a.type)}</span>
-              <div style="display:flex;align-items:center;gap:2px">
-                <button class="btn btn-ghost btn-icon" data-edit-acc="${a.id}" title="Modifier le solde">${icon('pencil')}</button>
-                <button class="btn btn-ghost btn-icon text-danger" data-del-acc="${a.id}" title="Supprimer">${icon('trash-2')}</button>
-              </div>
-            </div>
-            <div class="kpi-value num">${money(a.balance, a.currency)}</div>
-            <div class="kpi-sub">${esc(a.name)}</div>
+
+      ${
+        mainAcc
+          ? `
+        <div class="kpi-card" style="max-width:420px">
+          <div class="kpi-top">
+            <span class="kpi-label">Compte Principal (${esc(mainAcc.currency)})</span>
+            <div class="kpi-icon tone-primary">${icon('landmark')}</div>
           </div>
-        `
-          )
-          .join('')}
-      </div>
+          <div class="kpi-value num" style="font-size:26px">${money(mainAcc.balance, mainAcc.currency)}</div>
+          <div class="kpi-sub">${esc(mainAcc.name)}</div>
+        </div>
+      `
+          : ''
+      }
       <div class="card">
         <div class="card-header"><h3 class="card-title">Journal des Mouvements de Trésorerie</h3></div>
         <div class="table-wrap">

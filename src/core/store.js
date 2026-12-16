@@ -15,10 +15,7 @@ export function createEmptyState() {
     expenses: [],
     expenseCategories: [...DEFAULT_EXPENSE_CATEGORIES],
     accounts: [
-      { id: uid('acc'), name: 'Espèces', type: 'Espèces', currency: 'XOF', balance: 0 },
       { id: uid('acc'), name: 'Banque Principale', type: 'Banque', currency: 'XOF', balance: 0 },
-      { id: uid('acc'), name: 'Mobile Money (TMoney/Flooz/OM)', type: 'Mobile Money', currency: 'XOF', balance: 0 },
-      { id: uid('acc'), name: 'Caisse physique', type: 'Caisse physique', currency: 'XOF', balance: 0 },
     ],
     treasuryMoves: [],
     stockMoves: [],
@@ -37,6 +34,40 @@ export function createEmptyState() {
     ],
     auditLogs: [],
   };
+}
+
+/** Garanti un compte unique « Banque Principale » (supprime les anciens comptes Mobile Money / Espèces / Caisse) */
+function normalizeSingleAccount(st) {
+  const list = Array.isArray(st.accounts) ? st.accounts : [];
+  if (list.length === 1 && list[0].name === 'Banque Principale') {
+    return false;
+  }
+  const main =
+    list.find((a) => (a.name || '').toLowerCase().includes('banque')) ||
+    list[0] || { id: uid('acc'), name: 'Banque Principale', type: 'Banque', currency: 'XOF', balance: 0 };
+
+  const single = {
+    id: main.id,
+    name: 'Banque Principale',
+    type: 'Banque',
+    currency: main.currency || 'XOF',
+    balance: main.name?.toLowerCase().includes('banque') ? main.balance : 0,
+  };
+  st.accounts = [single];
+  // Réaffecte les références de compte sur les opérations existantes au compte unique
+  (st.sales || []).forEach((s) => {
+    if (s.accountId) s.accountId = single.id;
+  });
+  (st.expenses || []).forEach((e) => {
+    if (e.accountId) e.accountId = single.id;
+    e.paymentMethod = 'Banque Principale';
+  });
+  (st.revenues || []).forEach((r) => {
+    if (r.accountId) r.accountId = single.id;
+    r.paymentMethod = 'Banque Principale';
+  });
+  st.treasuryMoves = (st.treasuryMoves || []).filter((tm) => tm.accountId === single.id && tm.type !== 'Transfert');
+  return true;
 }
 
 function safeGet(key, fallback = null) {
@@ -60,7 +91,9 @@ function loadInitialState() {
     const raw = safeGet(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      return { ...createEmptyState(), ...parsed, isDemo: false };
+      const merged = { ...createEmptyState(), ...parsed, isDemo: false };
+      normalizeSingleAccount(merged);
+      return merged;
     }
   } catch (e) {
     console.warn('Chargement localStorage impossible:', e);
@@ -112,12 +145,13 @@ function persist(syncCloud = true) {
   if (syncCloud) triggerCloudSync();
 }
 
-/** Charge un état provenant de Supabase sans déclencher une ré-écriture inutile */
+/** Charge un état provenant de Supabase sans déclencher une ré-écriture inutile (sauf migration compte unique) */
 export function hydrateFromCloud(cloudState) {
-  state = { ...createEmptyState(), ...cloudState };
+  state = { ...createEmptyState(), ...cloudState, isDemo: false };
+  const migrated = normalizeSingleAccount(state);
   ui.storeFilter = 'ALL';
   ui.syncStatus = 'synced';
-  persist(false);
+  persist(migrated);
   notify();
 }
 

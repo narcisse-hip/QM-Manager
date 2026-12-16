@@ -4,9 +4,10 @@ export const APP_NAME = 'QM Manager';
 export const STORAGE_KEY = 'qm-manager:state:v2';
 export const BASE_CURRENCY = 'XOF';
 
-export const CURRENCY_RATES_TO_XOF = { XOF: 1, EUR: 655.957, USD: 610 };
+export const CURRENCY_RATES_TO_XOF = { XOF: 1, GNF: 0.07, EUR: 655.957, USD: 610 };
 export const CURRENCIES = [
   { code: 'XOF', label: 'FCFA / XOF' },
+  { code: 'GNF', label: 'Franc Guinéen (GNF)' },
   { code: 'EUR', label: 'Euro (€)' },
   { code: 'USD', label: 'Dollar US ($)' },
 ];

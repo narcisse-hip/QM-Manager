@@ -40,10 +40,11 @@ export function convert(amount, from = 'XOF', to = 'XOF') {
 
 export function money(amount, currency = 'XOF', { sign = false } = {}) {
   const v = num(amount);
-  const decimals = currency === 'XOF' ? 0 : 2;
+  const decimals = currency === 'XOF' || currency === 'GNF' ? 0 : 2;
   const s = Math.abs(v).toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: decimals });
   const prefix = v < 0 ? '−' : sign && v > 0 ? '+' : '';
   if (currency === 'XOF') return `${prefix}${s} FCFA`;
+  if (currency === 'GNF') return `${prefix}${s} GNF`;
   if (currency === 'EUR') return `${prefix}${s} €`;
   if (currency === 'USD') return `${prefix}$${s}`;
   return `${prefix}${s} ${currency}`;
