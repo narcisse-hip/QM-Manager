@@ -76,14 +76,20 @@ export function renderAuthScreen({ onAuthenticated, onContinueLocal }) {
                 </div>
               `
               : `
-                <div class="tabs" style="width:100%;margin-bottom:16px;justify-content:center">
-                  <button type="button" class="tab-btn ${mode === 'login' ? 'active' : ''}" data-auth-mode="login" style="flex:1">Connexion</button>
-                  <button type="button" class="tab-btn ${mode === 'signup' ? 'active' : ''}" data-auth-mode="signup" style="flex:1">Créer un compte</button>
-                </div>
+                ${
+                  !currentCfg.fromEnv
+                    ? `
+                  <div class="tabs" style="width:100%;margin-bottom:16px;justify-content:center">
+                    <button type="button" class="tab-btn ${mode === 'login' ? 'active' : ''}" data-auth-mode="login" style="flex:1">Connexion</button>
+                    <button type="button" class="tab-btn ${mode === 'signup' ? 'active' : ''}" data-auth-mode="signup" style="flex:1">Créer un compte</button>
+                  </div>
+                `
+                    : `<div style="display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:16px;font-size:12px;font-weight:600;color:var(--primary-text)">${icon('lock')}<span>Accès privé administrateur</span></div>`
+                }
 
                 <form id="auth-form" style="display:flex;flex-direction:column;gap:14px">
                   ${
-                    mode === 'signup'
+                    mode === 'signup' && !currentCfg.fromEnv
                       ? `
                     <div>
                       <label class="field-label">Nom complet *</label>
@@ -98,10 +104,10 @@ export function renderAuthScreen({ onAuthenticated, onContinueLocal }) {
                   </div>
                   <div>
                     <label class="field-label">Mot de passe *</label>
-                    <input required type="password" minlength="6" name="password" class="input" placeholder="••••••••" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}" />
+                    <input required type="password" minlength="6" name="password" class="input" placeholder="••••••••" autocomplete="current-password" />
                   </div>
                   <button type="submit" class="btn btn-primary" id="auth-submit-btn" style="width:100%;padding:11px">
-                    ${mode === 'signup' ? 'Créer mon espace' : 'Se connecter'}
+                    ${mode === 'signup' && !currentCfg.fromEnv ? 'Créer mon espace' : 'Se connecter'}
                   </button>
                 </form>
 

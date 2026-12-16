@@ -1,6 +1,6 @@
 // Point d'entrée principal de QM Manager (avec Authentification & Synchronisation Supabase)
 import './styles/app.css';
-import { getState, hydrateFromCloud, subscribe, ui } from './core/store.js';
+import { createEmptyState, hydrateFromCloud, subscribe, ui } from './core/store.js';
 import { renderAuthScreen } from './layout/authScreen.js';
 import { mountShell, renderShellChrome } from './layout/shell.js';
 import { refreshIcons, showToast } from './layout/ui.js';
@@ -68,9 +68,14 @@ async function enterCloudSession(session) {
     if (cloudState) {
       hydrateFromCloud(cloudState);
     } else {
-      // Premier login sur un compte vierge : on pousse l'état initial vers Supabase
-      await syncWorkspaceToCloud(user.id, getState());
+      // Premier login sur un compte vierge : on initialise un espace réel propre sur Supabase
+      const freshState = createEmptyState();
+      freshState.team[0].name = ui.authUser.name;
+      freshState.team[0].email = ui.authUser.email;
+      hydrateFromCloud(freshState);
+      await syncWorkspaceToCloud(user.id, freshState);
       ui.syncStatus = 'synced';
+      ui.syncError = '';
       renderShellChrome();
     }
     subscribeRealtime(user.id, async () => {
@@ -85,8 +90,9 @@ async function enterCloudSession(session) {
   } catch (err) {
     console.error('Erreur chargement Supabase:', err);
     ui.syncStatus = 'error';
+    ui.syncError = err?.message || 'Erreur inconnue';
     renderShellChrome();
-    showToast('Tables Supabase introuvables : exécutez supabase/schema.sql', 'warning');
+    showToast(`Erreur sync : ${ui.syncError}`, 'error');
   }
 }
 

@@ -1,7 +1,7 @@
 // Service Supabase : Authentification sécurisée + Synchronisation relationnelle PostgreSQL + Temps réel
 import { createClient } from '@supabase/supabase-js';
 import { DEFAULT_EXPENSE_CATEGORIES } from '../core/constants.js';
-import { num } from '../core/utils.js';
+import { num, todayStr } from '../core/utils.js';
 
 const CFG_URL_KEY = 'qm-manager:supabase-url';
 const CFG_KEY_KEY = 'qm-manager:supabase-anon-key';
@@ -405,7 +405,7 @@ export async function syncWorkspaceToCloud(userId, st) {
         id: s.id,
         user_id: userId,
         store_id: fkStore(s.storeId),
-        date: s.date,
+        date: s.date || todayStr(),
         products_sold: Math.round(num(s.productsSold)),
         amount_collected: num(s.amountCollected),
         delivery_cost: num(s.deliveryCost),
@@ -435,7 +435,7 @@ export async function syncWorkspaceToCloud(userId, st) {
       (st.treasuryMoves || []).map((tm) => ({
         id: tm.id,
         user_id: userId,
-        date: tm.date,
+        date: tm.date || todayStr(),
         type: tm.type,
         account_id: tm.accountId || '',
         to_account_id: tm.toAccountId || '',
@@ -451,7 +451,7 @@ export async function syncWorkspaceToCloud(userId, st) {
         id: e.id,
         user_id: userId,
         store_id: e.storeId || 'ALL',
-        date: e.date,
+        date: e.date || todayStr(),
         category: e.category,
         amount: num(e.amount),
         account_id: e.accountId || '',
@@ -467,7 +467,7 @@ export async function syncWorkspaceToCloud(userId, st) {
         id: r.id,
         user_id: userId,
         store_id: r.storeId || 'ALL',
-        date: r.date,
+        date: r.date || todayStr(),
         category: r.category,
         amount: num(r.amount),
         account_id: r.accountId || '',

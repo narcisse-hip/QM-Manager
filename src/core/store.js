@@ -1,7 +1,7 @@
 // Store centralisé réactif avec persistance localStorage, filtres, permissions et audit
 import { BASE_CURRENCY, DEFAULT_EXPENSE_CATEGORIES, ROLES_CONFIG, STORAGE_KEY } from './constants.js';
-import { buildDemoState } from './demoData.js';
 import { clone, convert, nowIso, parseDate, uid } from './utils.js';
+import { scheduleCloudSync } from '../services/supabase.js';
 
 export function createEmptyState() {
   return {
@@ -15,10 +15,10 @@ export function createEmptyState() {
     expenses: [],
     expenseCategories: [...DEFAULT_EXPENSE_CATEGORIES],
     accounts: [
-      { id: 'acc-cash', name: 'Espèces', type: 'Espèces', currency: 'XOF', balance: 0 },
-      { id: 'acc-bank', name: 'Banque Principale', type: 'Banque', currency: 'XOF', balance: 0 },
-      { id: 'acc-momo', name: 'Mobile Money (TMoney/Flooz/OM)', type: 'Mobile Money', currency: 'XOF', balance: 0 },
-      { id: 'acc-caisse', name: 'Caisse physique', type: 'Caisse physique', currency: 'XOF', balance: 0 },
+      { id: uid('acc'), name: 'Espèces', type: 'Espèces', currency: 'XOF', balance: 0 },
+      { id: uid('acc'), name: 'Banque Principale', type: 'Banque', currency: 'XOF', balance: 0 },
+      { id: uid('acc'), name: 'Mobile Money (TMoney/Flooz/OM)', type: 'Mobile Money', currency: 'XOF', balance: 0 },
+      { id: uid('acc'), name: 'Caisse physique', type: 'Caisse physique', currency: 'XOF', balance: 0 },
     ],
     treasuryMoves: [],
     stockMoves: [],
@@ -27,7 +27,7 @@ export function createEmptyState() {
     ads: [],
     team: [
       {
-        id: 'usr-admin',
+        id: uid('usr'),
         name: 'Admin Principal',
         email: 'admin@qm-manager.app',
         role: 'Administrateur',
@@ -60,21 +60,18 @@ function loadInitialState() {
     const raw = safeGet(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      return { ...createEmptyState(), ...parsed };
+      return { ...createEmptyState(), ...parsed, isDemo: false };
     }
   } catch (e) {
     console.warn('Chargement localStorage impossible:', e);
   }
-  // Premier démarrage : on charge la démo clairement identifiée pour que l'utilisateur voie l'app vivante
-  return buildDemoState();
+  return createEmptyState();
 }
-
-import { scheduleCloudSync } from '../services/supabase.js';
 
 export const ui = {
   view: 'dashboard',
   subTab: { orders: 'list', finance: 'pnl', stock: 'products', purchases: 'orders', team: 'members' },
-  activeUserId: 'usr-admin',
+  activeUserId: '',
   storeFilter: 'ALL',
   periodFilter: 'MONTH',
   customStart: '',
@@ -85,6 +82,7 @@ export const ui = {
   theme: safeGet('qm-manager:theme', 'light'),
   authUser: null,
   syncStatus: 'local', // 'local' | 'syncing' | 'synced' | 'error'
+  syncError: '',
 };
 
 let state = loadInitialState();
@@ -99,18 +97,23 @@ export const notify = () => listeners.forEach((fn) => fn(state, ui));
 
 function triggerCloudSync() {
   if (!ui.authUser?.id) return;
-  scheduleCloudSync(ui.authUser.id, state, (status) => {
+  scheduleCloudSync(ui.authUser.id, state, (status, errMsg = '') => {
     ui.syncStatus = status;
+    ui.syncError = errMsg || '';
     const badgeEl = document.getElementById('cloud-sync-pill');
     if (badgeEl) {
       badgeEl.textContent =
         status === 'syncing'
-          ? 'Synchronisation...'
+          ? 'Sync...'
           : status === 'synced'
-            ? 'Supabase synchronisé'
+            ? 'Cloud OK'
             : status === 'error'
-              ? 'Erreur sync cloud'
-              : 'Mode local';
+              ? 'Erreur sync'
+              : 'Local';
+      badgeEl.title = errMsg || 'Synchronisation Supabase';
+      badgeEl.className = `badge ${
+        status === 'synced' ? 'tone-success' : status === 'error' ? 'tone-danger' : 'tone-primary'
+      }`;
     }
   });
 }

@@ -13,8 +13,7 @@ import {
 import { esc, initials } from '../core/utils.js';
 import { openExpenseModal } from '../modules/finance.js';
 import { computeMetrics } from '../services/metrics.js';
-import { loadDemoMode, resetRealMode } from '../services/operations.js';
-import { confirmDialog, icon, refreshIcons, showToast } from './ui.js';
+import { icon, refreshIcons } from './ui.js';
 
 export function mountShell() {
   const root = document.getElementById('app');
@@ -35,13 +34,13 @@ export function mountShell() {
       </aside>
 
       <div class="main-col">
-        <div class="mode-bar" id="mode-bar"></div>
         <header class="topbar">
           <div class="topbar-left">
             <button class="circle-btn mobile-menu-btn" id="mobile-menu-btn" aria-label="Menu">
               ${icon('menu')}
             </button>
             <h1 class="topbar-title" id="page-title">Vue d'ensemble</h1>
+            <span id="cloud-sync-pill" class="badge tone-primary" style="cursor:default"></span>
           </div>
           <div class="topbar-controls">
             <select id="global-store-filter" class="select select-compact" aria-label="Boutique"></select>
@@ -54,7 +53,7 @@ export function mountShell() {
               <input type="date" id="custom-end" class="input select-compact" />
             </div>
             <button class="circle-btn" id="theme-toggle" title="Changer le thème">${icon('moon')}</button>
-            <button class="circle-btn" id="notif-bell-btn" title="Alertes stock & commandes">
+            <button class="circle-btn" id="notif-bell-btn" title="Alertes stock">
               ${icon('bell')}
               <span class="notif-badge" id="notif-count" style="display:none">0</span>
             </button>
@@ -121,7 +120,6 @@ export function mountShell() {
 }
 
 export function renderShellChrome() {
-  const st = getState();
   const user = getActiveUser();
   const m = computeMetrics();
 
@@ -130,71 +128,23 @@ export function renderShellChrome() {
     ui.view = firstAllowed ? firstAllowed.id : 'sales';
   }
 
-  // Bandeau Démo / Réel + État Supabase
-  const modeBar = document.getElementById('mode-bar');
-  modeBar.className = `mode-bar ${st.isDemo ? 'is-demo' : ''}`;
-  const syncLabel =
-    ui.syncStatus === 'syncing'
-      ? 'Synchronisation...'
-      : ui.syncStatus === 'synced'
-        ? 'Supabase synchronisé'
-        : ui.syncStatus === 'error'
-          ? 'Erreur sync cloud'
-          : 'Mode local';
-  modeBar.innerHTML = `
-    <div class="mode-bar-left">
-      <span class="mode-pill ${st.isDemo ? '' : 'real'}">${st.isDemo ? 'MODE DÉMO' : 'MODE RÉEL'}</span>
-      <span id="cloud-sync-pill" style="font-weight:600;opacity:0.95">• ${syncLabel}</span>
-      <span style="opacity:0.88">
-        ${
-          ui.authUser
-            ? `Connecté : ${esc(ui.authUser.email)}`
-            : st.isDemo
-              ? 'Données de démonstration actives (4 boutiques).'
-              : 'Espace de production sauvegardé localement.'
-        }
-      </span>
-    </div>
-    <div class="mode-bar-actions">
-      ${
-        !ui.authUser
-          ? `<button class="mode-action-btn" id="btn-open-cloud-auth">Connecter Supabase</button>`
-          : ''
-      }
-      ${
-        st.isDemo
-          ? `<button class="mode-action-btn" id="btn-switch-real">Passer en Mode Réel →</button>`
-          : `<button class="mode-action-btn" id="btn-load-demo">Charger la Démo</button>`
-      }
-    </div>
-  `;
-  modeBar.querySelector('#btn-open-cloud-auth')?.addEventListener('click', () => {
-    window.dispatchEvent(new CustomEvent('qm:open-auth'));
-  });
-  modeBar.querySelector('#btn-switch-real')?.addEventListener('click', () => {
-    confirmDialog({
-      title: 'Passer en Mode Réel (vierge)',
-      message: 'Cette action efface les données de démonstration et initialise un espace <strong>Mode Réel</strong> vierge prêt pour vos boutiques.',
-      confirmLabel: 'Initialiser en Mode Réel',
-      danger: false,
-      onConfirm: () => {
-        resetRealMode();
-        showToast('Espace initialisé en Mode Réel', 'success');
-      },
-    });
-  });
-  modeBar.querySelector('#btn-load-demo')?.addEventListener('click', () => {
-    confirmDialog({
-      title: 'Charger les données de démonstration',
-      message: 'Les données actuelles seront remplacées par le jeu de démonstration (4 boutiques, ventes, stocks, achats et publicités).',
-      confirmLabel: 'Charger la Démo',
-      danger: true,
-      onConfirm: () => {
-        loadDemoMode();
-        showToast('Données de démonstration chargées', 'success');
-      },
-    });
-  });
+  // Pastille discrète d'état Cloud dans la topbar
+  const syncEl = document.getElementById('cloud-sync-pill');
+  if (syncEl) {
+    const status = ui.syncStatus;
+    syncEl.textContent =
+      status === 'syncing'
+        ? 'Sync...'
+        : status === 'synced'
+          ? 'Cloud OK'
+          : status === 'error'
+            ? 'Erreur sync'
+            : 'Local';
+    syncEl.title = ui.syncError || (status === 'synced' ? 'Connecté à Supabase (PostgreSQL)' : 'Stockage local');
+    syncEl.className = `badge ${
+      status === 'synced' ? 'tone-success' : status === 'error' ? 'tone-danger' : 'tone-neutral'
+    }`;
+  }
 
   // Navigation groupée style Oskool
   const nav = document.getElementById('sidebar-nav');
