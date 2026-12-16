@@ -153,7 +153,7 @@ function renderExpensesTable(expenses) {
   return `
     <div class="card">
       <div class="table-wrap">
-        <table class="table">
+        <table class="table table-cards">
           <thead>
             <tr>
               <th>Date</th>
@@ -171,13 +171,13 @@ function renderExpensesTable(expenses) {
                 const st = getStore(e.storeId);
                 return `
                 <tr>
-                  <td style="font-size:12.5px">${fmtDate(e.date)}</td>
-                  <td style="font-weight:500">${esc(st?.name || 'Global')}</td>
-                  <td>${badge(e.category, 'neutral')}</td>
-                  <td class="text-muted" style="font-size:12.5px">${esc(e.note || '—')}</td>
-                  <td style="font-size:12.5px">${esc(e.paymentMethod)}</td>
-                  <td class="text-right num text-danger" style="font-weight:700">−${money(e.amount, st?.currency || 'XOF')}</td>
-                  <td class="text-right"><button class="btn btn-ghost btn-icon text-danger" data-del-exp="${e.id}">${icon('trash-2')}</button></td>
+                  <td data-label="Date" style="font-size:12.5px">${fmtDate(e.date)}</td>
+                  <td data-label="Boutique" style="font-weight:500">${esc(st?.name || 'Global')}</td>
+                  <td data-label="Catégorie">${badge(e.category, 'neutral')}</td>
+                  <td data-label="Description" class="text-muted" style="font-size:12.5px">${esc(e.note || '—')}</td>
+                  <td data-label="Compte" style="font-size:12.5px">${esc(e.paymentMethod)}</td>
+                  <td data-label="Montant" class="text-right num text-danger" style="font-weight:700">−${money(e.amount, st?.currency || 'XOF')}</td>
+                  <td data-label="Action" class="text-right cell-actions"><button class="btn btn-ghost btn-icon text-danger" data-del-exp="${e.id}" aria-label="Supprimer">${icon('trash-2')}</button></td>
                 </tr>
               `;
               })
@@ -196,7 +196,7 @@ function renderRevenuesTable(revenues) {
   return `
     <div class="card">
       <div class="table-wrap">
-        <table class="table">
+        <table class="table table-cards">
           <thead>
             <tr>
               <th>Date</th>
@@ -213,12 +213,12 @@ function renderRevenuesTable(revenues) {
                 const st = getStore(r.storeId);
                 return `
                 <tr>
-                  <td style="font-size:12.5px">${fmtDate(r.date)}</td>
-                  <td style="font-weight:500">${esc(st?.name || 'Global')}</td>
-                  <td>${badge(r.category, num(r.amount) >= 0 ? 'success' : 'warning')}</td>
-                  <td class="text-muted" style="font-size:12.5px">${esc(r.note || '—')}</td>
-                  <td class="text-right num ${num(r.amount) >= 0 ? 'text-success' : 'text-danger'}" style="font-weight:700">${money(r.amount, st?.currency || 'XOF', { sign: true })}</td>
-                  <td class="text-right"><button class="btn btn-ghost btn-icon text-danger" data-del-rev="${r.id}">${icon('trash-2')}</button></td>
+                  <td data-label="Date" style="font-size:12.5px">${fmtDate(r.date)}</td>
+                  <td data-label="Boutique" style="font-weight:500">${esc(st?.name || 'Global')}</td>
+                  <td data-label="Type">${badge(r.category, num(r.amount) >= 0 ? 'success' : 'warning')}</td>
+                  <td data-label="Note" class="text-muted" style="font-size:12.5px">${esc(r.note || '—')}</td>
+                  <td data-label="Montant" class="text-right num ${num(r.amount) >= 0 ? 'text-success' : 'text-danger'}" style="font-weight:700">${money(r.amount, st?.currency || 'XOF', { sign: true })}</td>
+                  <td data-label="Action" class="text-right cell-actions"><button class="btn btn-ghost btn-icon text-danger" data-del-rev="${r.id}" aria-label="Supprimer">${icon('trash-2')}</button></td>
                 </tr>
               `;
               })
@@ -262,7 +262,7 @@ function renderTreasury(st) {
       <div class="card">
         <div class="card-header"><h3 class="card-title">Journal des Mouvements de Trésorerie</h3></div>
         <div class="table-wrap">
-          <table class="table">
+          <table class="table table-cards">
             <thead>
               <tr>
                 <th>Date</th>
@@ -284,11 +284,11 @@ function renderTreasury(st) {
                         const tone = tm.type === 'Entrée' ? 'success' : tm.type === 'Sortie' ? 'danger' : 'info';
                         return `
                         <tr>
-                          <td style="font-size:12.5px">${fmtDate(tm.date)}</td>
-                          <td>${badge(tm.type, tone)}</td>
-                          <td style="font-weight:500">${esc(acc?.name || '—')}${toAcc ? ` → ${esc(toAcc.name)}` : ''}</td>
-                          <td class="text-right num" style="font-weight:700">${money(tm.amount, acc?.currency || 'XOF')}</td>
-                          <td class="text-muted" style="font-size:12.5px">${esc(tm.note || '—')}</td>
+                          <td data-label="Date" style="font-size:12.5px">${fmtDate(tm.date)}</td>
+                          <td data-label="Type">${badge(tm.type, tone)}</td>
+                          <td data-label="Compte" style="font-weight:500">${esc(acc?.name || '—')}${toAcc ? ` → ${esc(toAcc.name)}` : ''}</td>
+                          <td data-label="Montant" class="text-right num" style="font-weight:700">${money(tm.amount, acc?.currency || 'XOF')}</td>
+                          <td data-label="Note" class="text-muted" style="font-size:12.5px">${esc(tm.note || '—')}</td>
                         </tr>
                       `;
                       })

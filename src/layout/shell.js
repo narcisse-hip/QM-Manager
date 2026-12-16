@@ -21,7 +21,7 @@ export function mountShell() {
   root.innerHTML = `
     <div class="app-shell">
       <div class="sidebar-overlay" id="sidebar-overlay"></div>
-      <aside class="sidebar" id="sidebar">
+      <aside class="sidebar" id="sidebar" aria-label="Navigation principale">
         <div class="sidebar-brand">
           <div class="brand-stack">
             <div class="brand-logo-wrap">
@@ -30,6 +30,9 @@ export function mountShell() {
             </div>
             <div class="brand-tagline">By Quality Market</div>
           </div>
+          <button class="circle-btn sidebar-close-btn" id="sidebar-close-btn" aria-label="Fermer le menu">
+            ${icon('x')}
+          </button>
         </div>
         <nav class="sidebar-nav" id="sidebar-nav"></nav>
         <div class="sidebar-footer" id="sidebar-footer"></div>
@@ -38,32 +41,36 @@ export function mountShell() {
       <div class="main-col">
         <header class="topbar">
           <div class="topbar-left">
-            <button class="circle-btn mobile-menu-btn" id="mobile-menu-btn" aria-label="Menu">
+            <button class="circle-btn mobile-menu-btn" id="mobile-menu-btn" aria-label="Ouvrir le menu">
               ${icon('menu')}
             </button>
             <h1 class="topbar-title" id="page-title">Vue d'ensemble</h1>
+          </div>
+          <div class="topbar-actions-mobile">
+            <button class="circle-btn" id="theme-toggle" title="Changer le thème" aria-label="Changer le thème">${icon('moon')}</button>
+            <button class="circle-btn" id="notif-bell-btn" title="Alertes stock" aria-label="Alertes stock">
+              ${icon('bell')}
+              <span class="notif-badge" id="notif-count" style="display:none">0</span>
+            </button>
+            <div class="user-pill-top" id="topbar-user-pill"></div>
           </div>
           <div class="topbar-controls">
             <select id="global-store-filter" class="select select-compact" aria-label="Boutique"></select>
             <select id="global-period-filter" class="select select-compact" aria-label="Période">
               ${PERIODS.map((p) => `<option value="${p.id}">${p.label}</option>`).join('')}
             </select>
-            <div id="custom-dates" style="display:none;align-items:center;gap:6px">
-              <input type="date" id="custom-start" class="input select-compact" />
+            <div id="custom-dates" class="custom-dates-wrap" style="display:none">
+              <input type="date" id="custom-start" class="input select-compact" aria-label="Date de début" />
               <span class="text-muted" style="font-size:12px">→</span>
-              <input type="date" id="custom-end" class="input select-compact" />
+              <input type="date" id="custom-end" class="input select-compact" aria-label="Date de fin" />
             </div>
-            <button class="circle-btn" id="theme-toggle" title="Changer le thème">${icon('moon')}</button>
-            <button class="circle-btn" id="notif-bell-btn" title="Alertes stock">
-              ${icon('bell')}
-              <span class="notif-badge" id="notif-count" style="display:none">0</span>
-            </button>
-            <div class="user-pill-top" id="topbar-user-pill"></div>
           </div>
         </header>
 
         <main class="page-content" id="page-view"></main>
       </div>
+
+      <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Navigation rapide"></nav>
     </div>
 
     <div class="modal-backdrop" id="modal-backdrop">
@@ -82,8 +89,10 @@ export function mountShell() {
   const toggleSidebar = (open) => {
     document.getElementById('sidebar')?.classList.toggle('open', open);
     document.getElementById('sidebar-overlay')?.classList.toggle('open', open);
+    document.body.classList.toggle('drawer-open', open);
   };
   document.getElementById('mobile-menu-btn')?.addEventListener('click', () => toggleSidebar(true));
+  document.getElementById('sidebar-close-btn')?.addEventListener('click', () => toggleSidebar(false));
   document.getElementById('sidebar-overlay')?.addEventListener('click', () => toggleSidebar(false));
 
   document.getElementById('global-store-filter')?.addEventListener('change', (e) => {
@@ -116,7 +125,10 @@ export function mountShell() {
     }
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') document.getElementById('modal-backdrop')?.classList.remove('open');
+    if (e.key === 'Escape') {
+      document.getElementById('modal-backdrop')?.classList.remove('open');
+      toggleSidebar(false);
+    }
   });
 }
 
@@ -169,6 +181,8 @@ export function renderShellChrome() {
       ui.view = btn.dataset.nav;
       document.getElementById('sidebar')?.classList.remove('open');
       document.getElementById('sidebar-overlay')?.classList.remove('open');
+      document.body.classList.remove('drawer-open');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       notify();
     });
   });
@@ -176,6 +190,7 @@ export function renderShellChrome() {
   nav.querySelector('#sidebar-quick-expense')?.addEventListener('click', () => {
     document.getElementById('sidebar')?.classList.remove('open');
     document.getElementById('sidebar-overlay')?.classList.remove('open');
+    document.body.classList.remove('drawer-open');
     openExpenseModal();
   });
 
@@ -255,6 +270,51 @@ export function renderShellChrome() {
   // Icône thème
   const themeBtn = document.getElementById('theme-toggle');
   themeBtn.innerHTML = icon(ui.theme === 'dark' ? 'sun' : 'moon');
+
+  // Navigation inférieure mobile (5 raccourcis essentiels)
+  const bottomNav = document.getElementById('mobile-bottom-nav');
+  if (bottomNav) {
+    const primaryTabs = [
+      { id: 'dashboard', label: 'Accueil', icon: 'layout-grid' },
+      { id: 'sales', label: 'Ventes', icon: 'shopping-bag' },
+      { id: 'finance', label: 'Finances', icon: 'landmark' },
+      { id: 'stock', label: 'Stockage', icon: 'boxes' },
+    ].filter((t) => canAccessModule(t.id));
+
+    bottomNav.innerHTML =
+      primaryTabs
+        .map(
+          (t) => `
+        <button class="bottom-nav-item ${ui.view === t.id ? 'active' : ''}" data-bnav="${t.id}">
+          ${icon(t.icon)}
+          <span>${t.label}</span>
+        </button>
+      `
+        )
+        .join('') +
+      `<button class="bottom-nav-item ${!primaryTabs.some((t) => t.id === ui.view) ? 'active' : ''}" id="bnav-menu-btn">
+        ${icon('menu')}
+        <span>Menu</span>
+      </button>`;
+
+    bottomNav.querySelectorAll('[data-bnav]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        ui.view = btn.dataset.bnav;
+        document.getElementById('sidebar')?.classList.remove('open');
+        document.getElementById('sidebar-overlay')?.classList.remove('open');
+        document.body.classList.remove('drawer-open');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        notify();
+      })
+    );
+    bottomNav.querySelector('#bnav-menu-btn')?.addEventListener('click', () => {
+      document.getElementById('sidebar')?.classList.add('open');
+      document.getElementById('sidebar-overlay')?.classList.add('open');
+      document.body.classList.add('drawer-open');
+    });
+    refreshIcons(bottomNav);
+  }
+
   refreshIcons(document.querySelector('.sidebar'));
   refreshIcons(document.querySelector('.topbar'));
 }

@@ -109,7 +109,7 @@ function renderPurchasesTable(purchases) {
   return `
     <div class="card">
       <div class="table-wrap">
-        <table class="table">
+        <table class="table table-cards">
           <thead>
             <tr>
               <th>Réf. & Date</th>
@@ -133,32 +133,36 @@ function renderPurchasesTable(purchases) {
                 const extras = num(p.shippingCost) + num(p.customsCost) + num(p.otherCost);
                 return `
                 <tr>
-                  <td>
-                    <div style="font-weight:700">${esc(p.reference)}</div>
-                    <div style="font-size:12px;color:var(--text-muted)">${fmtDate(p.date)}</div>
+                  <td data-label="Réf. & Date">
+                    <div>
+                      <div style="font-weight:700">${esc(p.reference)}</div>
+                      <div style="font-size:12px;color:var(--text-muted)">${fmtDate(p.date)}</div>
+                    </div>
                   </td>
-                  <td>${esc(sup?.name || '—')}</td>
-                  <td>
-                    <div style="font-weight:600">${esc(pr?.name || 'Produit')}</div>
-                    <div style="font-size:12px;color:var(--text-muted)" class="num">${int(p.qty)} × ${money(p.unitPrice, c)}</div>
+                  <td data-label="Fournisseur">${esc(sup?.name || '—')}</td>
+                  <td data-label="Produit">
+                    <div>
+                      <div style="font-weight:600">${esc(pr?.name || 'Produit')}</div>
+                      <div style="font-size:12px;color:var(--text-muted)" class="num">${int(p.qty)} × ${money(p.unitPrice, c)}</div>
+                    </div>
                   </td>
-                  <td class="text-right num text-muted">${money(extras, c)}</td>
-                  <td class="text-right num text-primary" style="font-weight:700">${money(p.unitLandedCost, c)}</td>
-                  <td class="text-right num" style="font-weight:700">${money(p.totalCost, c)}</td>
-                  <td>
-                    <select class="select" style="padding:4px 8px;font-size:11.5px;width:auto" data-pay-pur="${p.id}">
+                  <td data-label="Frais annexes" class="text-right num text-muted">${money(extras, c)}</td>
+                  <td data-label="Coût revient" class="text-right num text-primary" style="font-weight:700">${money(p.unitLandedCost, c)}</td>
+                  <td data-label="Total achat" class="text-right num" style="font-weight:700">${money(p.totalCost, c)}</td>
+                  <td data-label="Paiement">
+                    <select class="select" style="padding:4px 8px;font-size:12px;width:auto" data-pay-pur="${p.id}">
                       ${PAYMENT_STATUSES.map((s) => `<option value="${s}" ${p.paymentStatus === s ? 'selected' : ''}>${s}</option>`).join('')}
                     </select>
                   </td>
-                  <td>
+                  <td data-label="Réception">
                     ${
                       p.receiptStatus === 'Reçu'
                         ? badge('Reçu', 'success')
                         : `<button class="btn btn-success btn-sm" data-receive-pur="${p.id}">Réceptionner</button>`
                     }
                   </td>
-                  <td class="text-right">
-                    <button class="btn btn-ghost btn-icon text-danger" data-del-pur="${p.id}">${icon('trash-2')}</button>
+                  <td data-label="Actions" class="text-right cell-actions">
+                    <button class="btn btn-ghost btn-icon text-danger" data-del-pur="${p.id}" aria-label="Supprimer">${icon('trash-2')}</button>
                   </td>
                 </tr>
               `;

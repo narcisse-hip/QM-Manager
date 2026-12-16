@@ -95,7 +95,7 @@ function renderProductsTable(prods, soldByProduct = {}) {
   return `
     <div class="card">
       <div class="table-wrap">
-        <table class="table">
+        <table class="table table-cards">
           <thead>
             <tr>
               <th>Produit & SKU</th>
@@ -125,21 +125,23 @@ function renderProductsTable(prods, soldByProduct = {}) {
                       : badge('OK', 'success');
                 return `
                 <tr>
-                  <td>
-                    <div style="font-weight:700">${esc(p.name)}</div>
-                    <div style="font-size:12px;color:var(--text-muted)">${esc(p.sku)} • ${esc(p.category)}</div>
+                  <td data-label="Produit">
+                    <div>
+                      <div style="font-weight:700">${esc(p.name)}</div>
+                      <div style="font-size:12px;color:var(--text-muted)">${esc(p.sku)} • ${esc(p.category)}</div>
+                    </div>
                   </td>
-                  <td>${esc(st?.name || '—')}</td>
-                  <td class="text-right num">${money(p.landedCost || p.purchasePrice, c)}</td>
-                  <td class="text-right num" style="font-weight:600">${money(p.salePrice, c)}</td>
-                  <td class="text-right num text-success" style="font-weight:600">${money(unitMargin, c)} <span class="text-muted" style="font-weight:400">(${pct(marginRate, 0)})</span></td>
-                  <td class="text-right num"><strong>${int(p.qtyAvailable)}</strong></td>
-                  <td class="text-right num text-primary" style="font-weight:600">${int(qtySold)}</td>
-                  <td>${stateBadge}</td>
-                  <td class="text-right" style="white-space:nowrap">
-                    <button class="btn btn-ghost btn-icon" data-adjust-prod="${p.id}" title="Ajuster stock">${icon('sliders-horizontal')}</button>
-                    <button class="btn btn-ghost btn-icon" data-edit-prod="${p.id}" title="Modifier">${icon('pencil')}</button>
-                    <button class="btn btn-ghost btn-icon text-danger" data-del-prod="${p.id}" title="Supprimer">${icon('trash-2')}</button>
+                  <td data-label="Boutique">${esc(st?.name || '—')}</td>
+                  <td data-label="Coût revient" class="text-right num">${money(p.landedCost || p.purchasePrice, c)}</td>
+                  <td data-label="Prix vente" class="text-right num" style="font-weight:600">${money(p.salePrice, c)}</td>
+                  <td data-label="Marge unit." class="text-right num text-success" style="font-weight:600">${money(unitMargin, c)} <span class="text-muted" style="font-weight:400">(${pct(marginRate, 0)})</span></td>
+                  <td data-label="Stock dispo" class="text-right num"><strong>${int(p.qtyAvailable)}</strong></td>
+                  <td data-label="Stock vendu" class="text-right num text-primary" style="font-weight:600">${int(qtySold)}</td>
+                  <td data-label="État">${stateBadge}</td>
+                  <td data-label="Actions" class="text-right cell-actions" style="white-space:nowrap">
+                    <button class="btn btn-ghost btn-icon" data-adjust-prod="${p.id}" title="Ajuster stock" aria-label="Ajuster stock">${icon('sliders-horizontal')}</button>
+                    <button class="btn btn-ghost btn-icon" data-edit-prod="${p.id}" title="Modifier" aria-label="Modifier">${icon('pencil')}</button>
+                    <button class="btn btn-ghost btn-icon text-danger" data-del-prod="${p.id}" title="Supprimer" aria-label="Supprimer">${icon('trash-2')}</button>
                   </td>
                 </tr>
               `;
@@ -159,7 +161,7 @@ function renderMovesTable(moves) {
   return `
     <div class="card">
       <div class="table-wrap">
-        <table class="table">
+        <table class="table table-cards">
           <thead>
             <tr>
               <th>Date</th>
@@ -178,12 +180,12 @@ function renderMovesTable(moves) {
                 const pos = num(mv.qty) >= 0;
                 return `
                 <tr>
-                  <td style="font-size:12.5px">${fmtDate(mv.date)}</td>
-                  <td style="font-weight:600">${esc(pr?.name || 'Produit')}</td>
-                  <td>${badge(mv.type, pos ? 'success' : 'danger')}</td>
-                  <td class="text-right num ${pos ? 'text-success' : 'text-danger'}" style="font-weight:700">${pos ? '+' : ''}${int(mv.qty)}</td>
-                  <td style="font-size:12.5px">${esc(mv.origin)} → ${esc(mv.destination)}</td>
-                  <td class="text-muted" style="font-size:12.5px">${esc(mv.reason || '—')}</td>
+                  <td data-label="Date" style="font-size:12.5px">${fmtDate(mv.date)}</td>
+                  <td data-label="Produit" style="font-weight:600">${esc(pr?.name || 'Produit')}</td>
+                  <td data-label="Type">${badge(mv.type, pos ? 'success' : 'danger')}</td>
+                  <td data-label="Quantité" class="text-right num ${pos ? 'text-success' : 'text-danger'}" style="font-weight:700">${pos ? '+' : ''}${int(mv.qty)}</td>
+                  <td data-label="Trajet" style="font-size:12.5px">${esc(mv.origin)} → ${esc(mv.destination)}</td>
+                  <td data-label="Motif" class="text-muted" style="font-size:12.5px">${esc(mv.reason || '—')}</td>
                 </tr>
               `;
               })
@@ -205,7 +207,7 @@ function renderInventoryTable(prods) {
         </div>
       </div>
       <div class="table-wrap">
-        <table class="table">
+        <table class="table table-cards">
           <thead>
             <tr>
               <th>Produit</th>
@@ -220,12 +222,12 @@ function renderInventoryTable(prods) {
               .map(
                 (p) => `
               <tr>
-                <td><strong>${esc(p.name)}</strong> <span class="text-muted">(${esc(p.sku)})</span></td>
-                <td>${esc(getStore(p.storeId)?.name || '—')}</td>
-                <td class="text-right num" style="font-weight:700">${int(p.qtyAvailable)}</td>
-                <td class="text-right num text-muted">${int(p.alertThreshold)}</td>
-                <td class="text-right">
-                  <button class="btn btn-secondary btn-sm" data-adjust-prod="${p.id}">Ajuster / Déclarer perte</button>
+                <td data-label="Produit"><span><strong>${esc(p.name)}</strong> <span class="text-muted">(${esc(p.sku)})</span></span></td>
+                <td data-label="Boutique">${esc(getStore(p.storeId)?.name || '—')}</td>
+                <td data-label="Stock théorique" class="text-right num" style="font-weight:700">${int(p.qtyAvailable)}</td>
+                <td data-label="Seuil alerte" class="text-right num text-muted">${int(p.alertThreshold)}</td>
+                <td data-label="Action" class="text-right cell-actions">
+                  <button class="btn btn-secondary btn-sm" data-adjust-prod="${p.id}">Ajuster / Perte</button>
                 </td>
               </tr>
             `

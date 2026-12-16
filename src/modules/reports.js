@@ -25,14 +25,14 @@ export function renderReports(container) {
   container.innerHTML = `
     <div class="toolbar no-print">
       <div class="toolbar-group">
-        <select id="report-type-select" class="select select-compact" style="min-width:260px">
+        <select id="report-type-select" class="select select-compact">
           ${REPORT_TYPES.map((r) => `<option value="${r.id}" ${type === r.id ? 'selected' : ''}>${r.label}</option>`).join('')}
         </select>
         ${badge(`Période : ${ui.periodFilter}`, 'primary')}
       </div>
       <div class="toolbar-group">
         <button class="btn btn-secondary" id="btn-export-csv">${icon('file-text')} CSV</button>
-        <button class="btn btn-success" id="btn-export-xlsx">${icon('file-spreadsheet')} Excel (.xlsx)</button>
+        <button class="btn btn-success" id="btn-export-xlsx">${icon('file-spreadsheet')} Excel</button>
         <button class="btn btn-primary" id="btn-export-pdf">${icon('file-down')} PDF</button>
         <button class="btn btn-secondary" id="btn-print">${icon('printer')} Imprimer</button>
       </div>
@@ -46,7 +46,7 @@ export function renderReports(container) {
         </div>
       </div>
       <div class="table-wrap">
-        <table class="table">
+        <table class="table table-cards">
           <thead>
             <tr>
               ${table.headers.map((h) => `<th>${esc(h)}</th>`).join('')}
@@ -60,7 +60,7 @@ export function renderReports(container) {
                     .map(
                       (row) => `
                   <tr>
-                    ${row.map((cell, idx) => `<td class="${idx > 0 ? 'num' : ''}" style="${idx === 0 ? 'font-weight:600' : ''}">${esc(cell)}</td>`).join('')}
+                    ${row.map((cell, idx) => `<td data-label="${esc(table.headers[idx] || '')}" class="${idx > 0 ? 'num' : ''}" style="${idx === 0 ? 'font-weight:600' : ''}">${esc(cell)}</td>`).join('')}
                   </tr>
                 `
                     )

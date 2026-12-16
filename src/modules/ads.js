@@ -44,7 +44,7 @@ export function renderAds(container) {
           })}</div>`
         : `<div class="card">
             <div class="table-wrap">
-              <table class="table">
+              <table class="table table-cards">
                 <thead>
                   <tr>
                     <th>Date & Plateforme</th>
@@ -72,25 +72,31 @@ export function renderAds(container) {
                       const roiPct = round2(div(marginAfter, a.attributedRevenue) * 100);
                       return `
                       <tr>
-                        <td>
-                          <div style="font-weight:600">${esc(a.platform)}</div>
-                          <div style="font-size:12px;color:var(--text-muted)">${fmtDate(a.date)}</div>
+                        <td data-label="Plateforme">
+                          <div>
+                            <div style="font-weight:600">${esc(a.platform)}</div>
+                            <div style="font-size:12px;color:var(--text-muted)">${fmtDate(a.date)}</div>
+                          </div>
                         </td>
-                        <td style="font-weight:600">${esc(a.campaign)}</td>
-                        <td style="font-size:12.5px">
-                          <div>${esc(st?.name || '—')}</div>
-                          <div class="text-muted">${esc(pr?.name || 'Général')}</div>
+                        <td data-label="Campagne" style="font-weight:600">${esc(a.campaign)}</td>
+                        <td data-label="Boutique" style="font-size:12.5px">
+                          <div>
+                            <div>${esc(st?.name || '—')}</div>
+                            <div class="text-muted">${esc(pr?.name || 'Général')}</div>
+                          </div>
                         </td>
-                        <td class="text-right num text-danger" style="font-weight:600">${money(a.spend, c)}</td>
-                        <td class="text-right num">${int(a.attributedSales)}</td>
-                        <td class="text-right num" style="font-weight:600">${money(a.attributedRevenue, c)}</td>
-                        <td class="text-right num">${badge(`${roas}x`, roas >= 3 ? 'success' : roas >= 1.5 ? 'warning' : 'danger')}</td>
-                        <td class="text-right num text-muted">${money(cpa, c)}</td>
-                        <td class="text-right num ${marginAfter >= 0 ? 'text-success' : 'text-danger'}" style="font-weight:700">
-                          ${money(marginAfter, c, { sign: true })}
-                          <div style="font-size:11px;font-weight:500" class="text-muted">${pct(roiPct, 0)}</div>
+                        <td data-label="Dépensé" class="text-right num text-danger" style="font-weight:600">${money(a.spend, c)}</td>
+                        <td data-label="Ventes" class="text-right num">${int(a.attributedSales)}</td>
+                        <td data-label="CA attribué" class="text-right num" style="font-weight:600">${money(a.attributedRevenue, c)}</td>
+                        <td data-label="ROAS" class="text-right num">${badge(`${roas}x`, roas >= 3 ? 'success' : roas >= 1.5 ? 'warning' : 'danger')}</td>
+                        <td data-label="CPA" class="text-right num text-muted">${money(cpa, c)}</td>
+                        <td data-label="Marge après pub" class="text-right num ${marginAfter >= 0 ? 'text-success' : 'text-danger'}" style="font-weight:700">
+                          <div>
+                            ${money(marginAfter, c, { sign: true })}
+                            <div style="font-size:11px;font-weight:500" class="text-muted">${pct(roiPct, 0)}</div>
+                          </div>
                         </td>
-                        <td class="text-right"><button class="btn btn-ghost btn-icon text-danger" data-del-ad="${a.id}">${icon('trash-2')}</button></td>
+                        <td data-label="Action" class="text-right cell-actions"><button class="btn btn-ghost btn-icon text-danger" data-del-ad="${a.id}" aria-label="Supprimer">${icon('trash-2')}</button></td>
                       </tr>
                     `;
                     })

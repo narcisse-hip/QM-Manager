@@ -120,7 +120,7 @@ function renderAuditTable(logs) {
         </div>
       </div>
       <div class="table-wrap">
-        <table class="table">
+        <table class="table table-cards">
           <thead>
             <tr>
               <th>Date & Heure</th>
@@ -139,11 +139,11 @@ function renderAuditTable(logs) {
                     .map(
                       (l) => `
                   <tr>
-                    <td style="font-size:12px;white-space:nowrap">${fmtDateTime(l.timestamp)}</td>
-                    <td style="font-weight:600;font-size:12.5px">${esc(l.user)}</td>
-                    <td>${badge(l.module, 'primary')}</td>
-                    <td style="font-weight:600">${esc(l.action)}</td>
-                    <td class="text-muted" style="font-size:12.5px">${esc(l.detail)}</td>
+                    <td data-label="Date" style="font-size:12px;white-space:nowrap">${fmtDateTime(l.timestamp)}</td>
+                    <td data-label="Utilisateur" style="font-weight:600;font-size:12.5px">${esc(l.user)}</td>
+                    <td data-label="Module">${badge(l.module, 'primary')}</td>
+                    <td data-label="Action" style="font-weight:600">${esc(l.action)}</td>
+                    <td data-label="Détail" class="text-muted" style="font-size:12.5px">${esc(l.detail)}</td>
                   </tr>
                 `
                     )
@@ -162,7 +162,7 @@ function renderBackupPanel() {
       <div class="card card-pad" style="display:flex;flex-direction:column;gap:12px">
         <h3 class="card-title">Sauvegarde & Restauration des Données</h3>
         <p style="margin:0;font-size:13px;color:var(--text-secondary)">
-          Exportez l'intégralité de votre base QM Manager (boutiques, produits, commandes, finances, stocks, audit) au format JSON sécurisé, ou restaurez une sauvegarde existante.
+          Exportez l'intégralité de votre base QM Manager (boutiques, produits, ventes, finances, stocks, audit) au format JSON sécurisé, ou restaurez une sauvegarde existante.
         </p>
         <div class="toolbar-group" style="margin-top:4px">
           <button class="btn btn-primary" id="btn-backup-export">${icon('download')} Exporter sauvegarde JSON</button>
@@ -217,7 +217,7 @@ function openMemberModal(id = null) {
         </div>
         <div>
           <label class="field-label">Permissions par module</label>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px;border-radius:10px;background:var(--bg-subtle)">
+          <div class="perm-grid">
             ${MODULES.map(
               (m) => `
               <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer">

@@ -130,7 +130,7 @@ export function renderSales(container) {
               actionHtml: `<button class="btn btn-primary" id="btn-new-sale-empty">${icon('plus')} Ajouter un rapport du jour</button>`,
             })
           : `<div class="table-wrap">
-              <table class="table">
+              <table class="table table-cards">
                 <thead>
                   <tr>
                     <th>Date</th>
@@ -152,19 +152,19 @@ export function renderSales(container) {
                       const remaining = s.remainingAmount !== undefined ? s.remainingAmount : num(s.amountCollected) - num(s.deliveryCost);
                       return `
                       <tr>
-                        <td style="font-weight:600;white-space:nowrap">${fmtDate(s.date)}</td>
-                        <td style="font-weight:600">${esc(st?.name || 'Boutique')}</td>
-                        <td class="text-right num">
+                        <td data-label="Date" style="font-weight:600;white-space:nowrap">${fmtDate(s.date)}</td>
+                        <td data-label="Boutique" style="font-weight:600">${esc(st?.name || 'Boutique')}</td>
+                        <td data-label="Produits vendus" class="text-right num">
                           <strong>${int(s.productsSold)}</strong>
                           ${pr ? `<div style="font-size:11px;color:var(--text-muted);font-weight:400">${esc(pr.name)}</div>` : ''}
                         </td>
-                        <td class="text-right num" style="font-weight:600">${money(s.amountCollected, c)}</td>
-                        <td class="text-right num text-warning" style="font-weight:600">−${money(s.deliveryCost, c)}</td>
-                        <td class="text-right num text-success" style="font-weight:800">${money(remaining, c)}</td>
-                        <td class="text-muted" style="font-size:12.5px;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.note || '—')}</td>
-                        <td class="text-right" style="white-space:nowrap">
-                          <button class="btn btn-ghost btn-icon" data-edit-sale="${s.id}" title="Modifier">${icon('pencil')}</button>
-                          <button class="btn btn-ghost btn-icon text-danger" data-del-sale="${s.id}" title="Supprimer">${icon('trash-2')}</button>
+                        <td data-label="Encaissé" class="text-right num" style="font-weight:600">${money(s.amountCollected, c)}</td>
+                        <td data-label="Livraison" class="text-right num text-warning" style="font-weight:600">−${money(s.deliveryCost, c)}</td>
+                        <td data-label="Montant restant" class="text-right num text-success" style="font-weight:800">${money(remaining, c)}</td>
+                        <td data-label="Note" class="text-muted" style="font-size:12.5px;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.note || '—')}</td>
+                        <td data-label="Actions" class="text-right cell-actions" style="white-space:nowrap">
+                          <button class="btn btn-ghost btn-icon" data-edit-sale="${s.id}" title="Modifier" aria-label="Modifier">${icon('pencil')}</button>
+                          <button class="btn btn-ghost btn-icon text-danger" data-del-sale="${s.id}" title="Supprimer" aria-label="Supprimer">${icon('trash-2')}</button>
                         </td>
                       </tr>
                     `;
