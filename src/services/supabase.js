@@ -27,13 +27,23 @@ function safeLSSet(k, v) {
   }
 }
 
+function normalizeSupabaseUrl(raw = '') {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  try {
+    return new URL(s).origin;
+  } catch {
+    return s.replace(/\/+$/, '');
+  }
+}
+
 export function getSupabaseConfig() {
   const envUrl = import.meta.env?.VITE_SUPABASE_URL || '';
   const envKey = import.meta.env?.VITE_SUPABASE_ANON_KEY || '';
-  const validEnvUrl = envUrl && !envUrl.includes('votre-projet') ? envUrl.trim() : '';
+  const validEnvUrl = envUrl && !envUrl.includes('votre-projet') ? normalizeSupabaseUrl(envUrl) : '';
   const validEnvKey = envKey && !envKey.includes('votre-cle') ? envKey.trim() : '';
   const fromEnv = Boolean(validEnvUrl && validEnvKey);
-  const url = validEnvUrl || safeLSGet(CFG_URL_KEY).trim();
+  const url = validEnvUrl || normalizeSupabaseUrl(safeLSGet(CFG_URL_KEY));
   const anonKey = validEnvKey || safeLSGet(CFG_KEY_KEY).trim();
   return { url, anonKey, configured: Boolean(url && anonKey), fromEnv };
 }
