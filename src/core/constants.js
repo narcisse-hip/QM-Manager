@@ -71,22 +71,43 @@ export const STOCK_MOVE_TYPES = {
 export const MODULES = [
   { id: 'dashboard', label: 'Tableau de bord', icon: 'layout-grid', group: 'Pilotage' },
   { id: 'stores', label: 'Boutiques', icon: 'store', group: 'Pilotage' },
+  { id: 'shopify', label: 'Commandes Shopify', icon: 'shopping-cart', group: 'Opérations' },
   { id: 'sales', label: 'Ventes', icon: 'shopping-bag', group: 'Opérations' },
   { id: 'stock', label: 'Stockage', icon: 'boxes', group: 'Opérations' },
   { id: 'purchases', label: 'Approvisionnement', icon: 'ship', group: 'Opérations' },
   { id: 'finance', label: 'Finances', icon: 'landmark', group: 'Finances' },
   { id: 'ads', label: 'Publicité', icon: 'target', group: 'Finances' },
   { id: 'reports', label: 'Rapports', icon: 'chart-pie', group: 'Analyse' },
-  { id: 'team', label: 'Équipe & Audit', icon: 'users-round', group: 'Administration' },
+  { id: 'team', label: 'Paramètres & Équipe', icon: 'users-round', group: 'Administration', hiddenInNav: true },
 ];
+
+export const SHOPIFY_WA_STATUSES = {
+  pending: { label: 'À transférer', tone: 'warning' },
+  sent: { label: 'Transférée WA', tone: 'success' },
+  confirmed: { label: 'Confirmée', tone: 'info' },
+  cancelled: { label: 'Annulée', tone: 'danger' },
+};
+
+export const DEFAULT_WA_TEMPLATE = `🛍️ *NOUVELLE COMMANDE {order_number}*
+🏪 *Boutique :* {store}
+👤 *Client :* {customer}
+📞 *Téléphone :* {phone}
+📍 *Adresse :* {address}
+🏙️ *Ville :* {city}
+
+📦 *Articles :*
+{items}
+
+💰 *Total à encaisser :* {total}
+📝 *Note :* {note}`;
 
 const all = (v) => Object.fromEntries(MODULES.map((m) => [m.id, v]));
 export const ROLES_CONFIG = {
   'Administrateur': all(true),
   'Gestionnaire': { ...all(true), team: false },
   'Comptable': { ...all(false), dashboard: true, sales: true, finance: true, ads: true, reports: true, purchases: true },
-  'Gestionnaire de stock': { ...all(false), dashboard: true, stock: true, purchases: true, sales: true, reports: true },
-  'Livreur': { ...all(false), sales: true },
+  'Gestionnaire de stock': { ...all(false), dashboard: true, stock: true, purchases: true, sales: true, shopify: true, reports: true },
+  'Livreur': { ...all(false), sales: true, shopify: true },
 };
 
 export const PERIODS = [

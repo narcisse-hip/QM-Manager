@@ -33,6 +33,8 @@ export function createEmptyState() {
       },
     ],
     auditLogs: [],
+    shopifyStores: [],
+    shopifyOrders: [],
   };
 }
 
@@ -103,7 +105,7 @@ function loadInitialState() {
 
 export const ui = {
   view: 'dashboard',
-  subTab: { orders: 'list', finance: 'pnl', stock: 'products', purchases: 'orders', team: 'members' },
+  subTab: { orders: 'list', finance: 'pnl', stock: 'products', purchases: 'orders', team: 'members', shopify: 'orders' },
   activeUserId: '',
   storeFilter: 'ALL',
   periodFilter: 'MONTH',
@@ -112,6 +114,9 @@ export const ui = {
   reportType: 'financial',
   searchQuery: '',
   orderStatusFilter: 'ALL',
+  shopifyStoreFilter: 'ALL',
+  shopifyStatusFilter: 'ALL',
+  shopifySearch: '',
   theme: safeGet('qm-manager:theme', 'light'),
   authUser: null,
   syncStatus: 'local', // 'local' | 'syncing' | 'synced' | 'error'

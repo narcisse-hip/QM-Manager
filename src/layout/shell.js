@@ -143,10 +143,12 @@ export function renderShellChrome() {
 
   // Navigation groupée style Oskool
   const nav = document.getElementById('sidebar-nav');
-  const groups = [...new Set(MODULES.map((mod) => mod.group))];
+  const pendingShopify = (getState().shopifyOrders || []).filter((o) => o.whatsappStatus === 'pending').length;
+  const visibleModules = MODULES.filter((mod) => !mod.hiddenInNav);
+  const groups = [...new Set(visibleModules.map((mod) => mod.group))];
   nav.innerHTML = groups
     .map((grp) => {
-      const items = MODULES.filter((mod) => mod.group === grp && canAccessModule(mod.id));
+      const items = visibleModules.filter((mod) => mod.group === grp && canAccessModule(mod.id));
       if (!items.length) return '';
       return `
         <div>
@@ -157,7 +159,12 @@ export function renderShellChrome() {
                 (mod) => `
               <button class="nav-item ${ui.view === mod.id ? 'active' : ''}" data-nav="${mod.id}">
                 ${icon(mod.icon)}
-                <span>${mod.id === 'dashboard' ? "Vue d'ensemble" : mod.label}</span>
+                <span style="flex:1;text-align:left">${mod.id === 'dashboard' ? "Vue d'ensemble" : mod.label}</span>
+                ${
+                  mod.id === 'shopify' && pendingShopify > 0
+                    ? `<span class="badge warning" style="font-size:10.5px;padding:2px 7px">${pendingShopify}</span>`
+                    : ''
+                }
               </button>
               ${
                 mod.id === 'finance'
@@ -208,7 +215,7 @@ export function renderShellChrome() {
     </div>
     ${
       canAccessModule('team')
-        ? `<button class="sidebar-foot-btn" id="foot-settings-btn">${icon('settings')}<span>Paramètres & Équipe</span></button>`
+        ? `<button class="sidebar-foot-btn ${ui.view === 'team' ? 'active' : ''}" id="foot-settings-btn">${icon('settings')}<span>Paramètres & Équipe</span></button>`
         : ''
     }
     ${
@@ -219,6 +226,10 @@ export function renderShellChrome() {
   `;
   footer.querySelector('#foot-settings-btn')?.addEventListener('click', () => {
     ui.view = 'team';
+    document.getElementById('sidebar')?.classList.remove('open');
+    document.getElementById('sidebar-overlay')?.classList.remove('open');
+    document.body.classList.remove('drawer-open');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     notify();
   });
   footer.querySelector('#foot-logout-btn')?.addEventListener('click', () => {

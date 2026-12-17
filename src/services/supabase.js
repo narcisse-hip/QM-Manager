@@ -140,6 +140,8 @@ export async function loadWorkspaceFromCloud(userId) {
     adsRes,
     teamRes,
     auditRes,
+    shopifyStoresRes,
+    shopifyOrdersRes,
   ] = await Promise.all([
     sb.from('workspaces').select('*').eq('user_id', userId).maybeSingle(),
     sb.from('stores').select('*').eq('user_id', userId),
@@ -155,6 +157,8 @@ export async function loadWorkspaceFromCloud(userId) {
     sb.from('ads').select('*').eq('user_id', userId).order('date', { ascending: false }),
     sb.from('team_members').select('*').eq('user_id', userId),
     sb.from('audit_logs').select('*').eq('user_id', userId).order('timestamp', { ascending: false }).limit(250),
+    sb.from('shopify_stores').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
+    sb.from('shopify_orders').select('*').eq('user_id', userId).order('order_date', { ascending: false }).limit(500),
   ]);
 
   if (wsRes.error) throw wsRes.error;
@@ -304,6 +308,41 @@ export async function loadWorkspaceFromCloud(userId) {
       module: r.module,
       action: r.action,
       detail: r.detail || '',
+    })),
+    shopifyStores: (!shopifyStoresRes.error && Array.isArray(shopifyStoresRes.data) ? shopifyStoresRes.data : []).map((r) => ({
+      id: r.id,
+      storeId: r.store_id || '',
+      name: r.name,
+      shopDomain: r.shop_domain,
+      webhookSecret: r.webhook_secret || '',
+      webhookToken: r.webhook_token || '',
+      whatsappPhone: r.whatsapp_phone || '',
+      messageTemplate: r.message_template || '',
+      active: r.active !== false,
+      createdAt: r.created_at,
+    })),
+    shopifyOrders: (!shopifyOrdersRes.error && Array.isArray(shopifyOrdersRes.data) ? shopifyOrdersRes.data : []).map((r) => ({
+      id: r.id,
+      shopifyStoreId: r.shopify_store_id || '',
+      storeId: r.store_id || '',
+      shopDomain: r.shop_domain || '',
+      shopifyOrderId: r.shopify_order_id,
+      orderNumber: r.order_number,
+      customerName: r.customer_name || '',
+      customerPhone: r.customer_phone || '',
+      customerEmail: r.customer_email || '',
+      shippingAddress: r.shipping_address || '',
+      shippingCity: r.shipping_city || '',
+      items: Array.isArray(r.items) ? r.items : [],
+      totalPrice: num(r.total_price),
+      currency: r.currency || 'XOF',
+      financialStatus: r.financial_status || 'pending',
+      note: r.note || '',
+      orderDate: r.order_date || r.created_at,
+      whatsappStatus: r.whatsapp_status || 'pending',
+      whatsappSentAt: r.whatsapp_sent_at || null,
+      whatsappSentBy: r.whatsapp_sent_by || '',
+      whatsappSentCount: num(r.whatsapp_sent_count),
     })),
   };
 }
@@ -583,7 +622,66 @@ export async function syncWorkspaceToCloud(userId, st) {
         detail: l.detail || '',
       }))
     ),
+    // Tables Shopify (tolérantes si la migration SQL n'a pas encore été exécutée)
+    syncTable(
+      sb,
+      'shopify_stores',
+      userId,
+      (st.shopifyStores || []).map((s) => ({
+        id: s.id,
+        user_id: userId,
+        store_id: s.storeId || '',
+        name: s.name,
+        shop_domain: s.shopDomain,
+        webhook_secret: s.webhookSecret || '',
+        webhook_token: s.webhookToken || '',
+        whatsapp_phone: s.whatsappPhone || '',
+        message_template: s.messageTemplate || '',
+        active: s.active !== false,
+      }))
+    ).catch((err) => console.warn('Sync shopify_stores ignorée:', err?.message)),
+    // Upsert uniquement pour shopify_orders afin de ne jamais écraser une commande entrante via webhook
+    (async () => {
+      const rows = (st.shopifyOrders || []).map((o) => ({
+        id: o.id,
+        user_id: userId,
+        shopify_store_id: o.shopifyStoreId || '',
+        store_id: o.storeId || '',
+        shop_domain: o.shopDomain || '',
+        shopify_order_id: String(o.shopifyOrderId || o.id),
+        order_number: o.orderNumber || '#0000',
+        customer_name: o.customerName || '',
+        customer_phone: o.customerPhone || '',
+        customer_email: o.customerEmail || '',
+        shipping_address: o.shippingAddress || '',
+        shipping_city: o.shippingCity || '',
+        items: Array.isArray(o.items) ? o.items : [],
+        total_price: num(o.totalPrice),
+        currency: o.currency || 'XOF',
+        financial_status: o.financialStatus || 'pending',
+        note: o.note || '',
+        order_date: o.orderDate || new Date().toISOString(),
+        whatsapp_status: o.whatsappStatus || 'pending',
+        whatsapp_sent_at: o.whatsappSentAt || null,
+        whatsapp_sent_by: o.whatsappSentBy || '',
+        whatsapp_sent_count: Math.round(num(o.whatsappSentCount)),
+      }));
+      if (rows.length > 0) {
+        const { error } = await sb.from('shopify_orders').upsert(rows, { onConflict: 'id' });
+        if (error) console.warn('Sync shopify_orders ignorée:', error.message);
+      }
+    })(),
   ]);
+}
+
+export async function deleteShopifyOrderFromCloud(userId, orderId) {
+  const sb = getSupabaseClient();
+  if (!sb || !userId || !orderId) return;
+  try {
+    await sb.from('shopify_orders').delete().eq('id', orderId).eq('user_id', userId);
+  } catch (err) {
+    console.warn('Suppression cloud shopify_orders:', err?.message);
+  }
 }
 
 // ============================================================================
@@ -602,7 +700,15 @@ export function subscribeRealtime(userId, onRemoteUpdate) {
       () => {
         // Ignore l'écho immédiat de notre propre écriture
         if (Date.now() - lastSyncTimestamp < 2000) return;
-        onRemoteUpdate();
+        onRemoteUpdate({ source: 'workspaces' });
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'shopify_orders', filter: `user_id=eq.${userId}` },
+      (payload) => {
+        if (payload?.eventType !== 'INSERT' && Date.now() - lastSyncTimestamp < 2000) return;
+        onRemoteUpdate({ source: 'shopify_orders', eventType: payload?.eventType, order: payload?.new });
       }
     )
     .subscribe();

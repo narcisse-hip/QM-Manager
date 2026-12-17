@@ -10,6 +10,7 @@ import { renderFinance } from './modules/finance.js';
 import { renderPurchases } from './modules/purchases.js';
 import { renderReports } from './modules/reports.js';
 import { renderSales } from './modules/sales.js';
+import { renderShopify } from './modules/shopify.js';
 import { renderStock } from './modules/stock.js';
 import { renderStores } from './modules/stores.js';
 import { renderTeam } from './modules/team.js';
@@ -26,6 +27,7 @@ import {
 const VIEWS = {
   dashboard: renderDashboard,
   stores: renderStores,
+  shopify: renderShopify,
   sales: renderSales,
   stock: renderStock,
   purchases: renderPurchases,
@@ -78,10 +80,16 @@ async function enterCloudSession(session) {
       ui.syncError = '';
       renderShellChrome();
     }
-    subscribeRealtime(user.id, async () => {
+    subscribeRealtime(user.id, async (evt) => {
       try {
         const fresh = await loadWorkspaceFromCloud(user.id);
-        if (fresh) hydrateFromCloud(fresh);
+        if (fresh) {
+          hydrateFromCloud(fresh);
+          if (evt?.source === 'shopify_orders' && evt?.eventType === 'INSERT') {
+            const numLabel = evt?.order?.order_number || '';
+            showToast(`Nouvelle commande Shopify reçue ${numLabel} !`, 'success');
+          }
+        }
       } catch (err) {
         console.warn('Erreur rafraîchissement temps réel:', err);
       }

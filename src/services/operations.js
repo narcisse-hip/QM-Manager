@@ -1,8 +1,16 @@
-// Opérations métier atomiques (Boutiques, Produits, Stocks, Achats, Commandes COD, Finances, Pub, Équipe)
-import { DELIVERED, LOST_STATUSES, PENDING_STATUSES, ROLES_CONFIG, STOCK_MOVE_TYPES } from '../core/constants.js';
+// Opérations métier atomiques (Boutiques, Produits, Stocks, Achats, Commandes COD, Finances, Pub, Équipe, Shopify)
+import {
+  DEFAULT_WA_TEMPLATE,
+  DELIVERED,
+  LOST_STATUSES,
+  PENDING_STATUSES,
+  ROLES_CONFIG,
+  STOCK_MOVE_TYPES,
+} from '../core/constants.js';
 import { buildDemoState } from '../core/demoData.js';
-import { commit, createEmptyState, getState, replaceState } from '../core/store.js';
-import { convert, div, num, round2, todayStr, uid } from '../core/utils.js';
+import { commit, createEmptyState, getActiveUser, getState, replaceState, ui } from '../core/store.js';
+import { convert, div, money, nowIso, num, round2, todayStr, uid } from '../core/utils.js';
+import { deleteShopifyOrderFromCloud } from './supabase.js';
 
 // =========================================================================
 // 1. SYSTÈME (DÉMO / RÉEL / SAUVEGARDE JSON)
@@ -842,4 +850,219 @@ export function deleteTeamMember(id) {
   commit('Équipe', 'Suppression membre', `Membre #${id}`, (st) => {
     st.team = st.team.filter((u) => u.id !== id);
   });
+}
+
+// =========================================================================
+// 9. COMMANDES SHOPIFY MULTI-BOUTIQUES & TRANSFERT WHATSAPP ANTI-DOUBLON
+// =========================================================================
+function generateWebhookToken() {
+  const bytes = new Uint8Array(18);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 14)}${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function normalizeShopDomain(raw) {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/\/.*$/, '');
+}
+
+export function cleanWhatsAppPhone(phone) {
+  return String(phone || '').replace(/[^\d]/g, '');
+}
+
+export function saveShopifyStore(payload, id = null) {
+  const name = String(payload.name || '').trim();
+  const shopDomain = normalizeShopDomain(payload.shopDomain);
+  if (!name) throw new Error('Le nom de la boutique Shopify est requis.');
+  if (!shopDomain) throw new Error('Le domaine Shopify (ex: ma-boutique.myshopify.com) est requis.');
+
+  commit(
+    'Shopify',
+    id ? 'Modification boutique Shopify' : 'Connexion boutique Shopify',
+    `${name} (${shopDomain})`,
+    (st) => {
+      if (!Array.isArray(st.shopifyStores)) st.shopifyStores = [];
+      const existing = id ? st.shopifyStores.find((s) => s.id === id) : null;
+      const record = {
+        id: id || uid('shs'),
+        storeId: payload.storeId || '',
+        name,
+        shopDomain,
+        webhookSecret: String(payload.webhookSecret || '').trim(),
+        webhookToken: existing?.webhookToken || payload.webhookToken || generateWebhookToken(),
+        whatsappPhone: String(payload.whatsappPhone || '').trim(),
+        messageTemplate: String(payload.messageTemplate || '').trim() || DEFAULT_WA_TEMPLATE,
+        active: payload.active !== false,
+        createdAt: existing?.createdAt || nowIso(),
+      };
+      if (id) {
+        const idx = st.shopifyStores.findIndex((s) => s.id === id);
+        if (idx >= 0) st.shopifyStores[idx] = record;
+        else st.shopifyStores.unshift(record);
+      } else {
+        st.shopifyStores.unshift(record);
+      }
+    }
+  );
+}
+
+export function toggleShopifyStoreActive(id) {
+  const existing = (getState().shopifyStores || []).find((s) => s.id === id);
+  if (!existing) return;
+  commit(
+    'Shopify',
+    existing.active ? 'Désactivation boutique Shopify' : 'Activation boutique Shopify',
+    existing.name,
+    (st) => {
+      const target = (st.shopifyStores || []).find((s) => s.id === id);
+      if (target) target.active = !target.active;
+    }
+  );
+}
+
+export function deleteShopifyStore(id) {
+  const existing = (getState().shopifyStores || []).find((s) => s.id === id);
+  commit('Shopify', 'Suppression boutique Shopify', existing?.name || id, (st) => {
+    st.shopifyStores = (st.shopifyStores || []).filter((s) => s.id !== id);
+  });
+}
+
+/** Reçoit une commande Shopify (manuelle ou test) avec protection anti-doublon stricte sur shopifyOrderId */
+export function receiveShopifyOrder(payload) {
+  const stNow = getState();
+  const shopifyOrderId = String(payload.shopifyOrderId || payload.id || Date.now());
+  const exists = (stNow.shopifyOrders || []).some(
+    (o) => String(o.shopifyOrderId) === shopifyOrderId && (!payload.shopifyStoreId || o.shopifyStoreId === payload.shopifyStoreId)
+  );
+  if (exists) {
+    return { duplicate: true };
+  }
+
+  const orderNumber = String(payload.orderNumber || `#${shopifyOrderId.slice(-4)}`);
+  const items = Array.isArray(payload.items) && payload.items.length
+    ? payload.items
+    : [{ title: payload.itemTitle || 'Article Shopify', variant: '', qty: Math.max(1, num(payload.qty) || 1), price: num(payload.totalPrice), sku: '' }];
+
+  const order = {
+    id: uid('sho'),
+    shopifyStoreId: payload.shopifyStoreId || '',
+    storeId: payload.storeId || '',
+    shopDomain: normalizeShopDomain(payload.shopDomain),
+    shopifyOrderId,
+    orderNumber,
+    customerName: String(payload.customerName || 'Client Shopify').trim(),
+    customerPhone: String(payload.customerPhone || '').trim(),
+    customerEmail: String(payload.customerEmail || '').trim(),
+    shippingAddress: String(payload.shippingAddress || '').trim(),
+    shippingCity: String(payload.shippingCity || '').trim(),
+    items,
+    totalPrice: round2(num(payload.totalPrice)),
+    currency: String(payload.currency || 'XOF').toUpperCase(),
+    financialStatus: String(payload.financialStatus || 'pending'),
+    note: String(payload.note || '').trim(),
+    orderDate: payload.orderDate || nowIso(),
+    whatsappStatus: 'pending',
+    whatsappSentAt: null,
+    whatsappSentBy: '',
+    whatsappSentCount: 0,
+  };
+
+  commit('Shopify', 'Nouvelle commande Shopify', `${order.orderNumber} — ${order.customerName}`, (st) => {
+    if (!Array.isArray(st.shopifyOrders)) st.shopifyOrders = [];
+    st.shopifyOrders.unshift(order);
+  });
+  return { duplicate: false, order };
+}
+
+/** Formate le message WhatsApp prêt à transférer en 1 clic */
+export function buildWhatsAppOrderMessage(order, shopifyStore = null) {
+  const st = getState();
+  const linkedStore =
+    shopifyStore ||
+    (st.shopifyStores || []).find((s) => s.id === order.shopifyStoreId || (order.shopDomain && s.shopDomain === order.shopDomain)) ||
+    null;
+  const qmStore =
+    (st.stores || []).find((s) => s.id === (order.storeId || linkedStore?.storeId)) || null;
+
+  const storeLabel = linkedStore?.name || qmStore?.name || order.shopDomain || 'Boutique Shopify';
+  const itemsText = (order.items || [])
+    .map((it) => {
+      const variant = it.variant ? ` (${it.variant})` : '';
+      const price = num(it.price) > 0 ? ` — ${money(num(it.price) * Math.max(1, num(it.qty) || 1), order.currency || 'XOF')}` : '';
+      return `• ${Math.max(1, num(it.qty) || 1)}× ${it.title || 'Article'}${variant}${price}`;
+    })
+    .join('\n') || '• 1× Article';
+
+  const template = linkedStore?.messageTemplate || DEFAULT_WA_TEMPLATE;
+  return template
+    .replace(/\{order_number\}/g, order.orderNumber || '#0000')
+    .replace(/\{store\}/g, storeLabel)
+    .replace(/\{customer\}/g, order.customerName || 'Client')
+    .replace(/\{phone\}/g, order.customerPhone || 'Non renseigné')
+    .replace(/\{address\}/g, order.shippingAddress || 'Non renseignée')
+    .replace(/\{city\}/g, order.shippingCity || 'Non renseignée')
+    .replace(/\{items\}/g, itemsText)
+    .replace(/\{total\}/g, money(num(order.totalPrice), order.currency || 'XOF'))
+    .replace(/\{note\}/g, order.note || 'Aucune');
+}
+
+/** Construit le lien officiel wa.me sans API WhatsApp Business */
+export function buildWhatsAppUrl(phone, message) {
+  const digits = cleanWhatsAppPhone(phone);
+  const encoded = encodeURIComponent(message || '');
+  return digits ? `https://wa.me/${digits}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+}
+
+/** Marque une commande comme transférée sur WhatsApp avec horodatage, auteur et compteur anti-doublon */
+export function markShopifyOrderWhatsAppSent(orderId) {
+  const actor = ui.authUser?.name || getActiveUser()?.name || 'Équipe';
+  const existing = (getState().shopifyOrders || []).find((o) => o.id === orderId);
+  if (!existing) return null;
+
+  const nextCount = num(existing.whatsappSentCount) + 1;
+  commit(
+    'Shopify',
+    nextCount > 1 ? 'Renvoi WhatsApp (confirmation anti-doublon)' : 'Transfert WhatsApp',
+    `${existing.orderNumber} (${existing.customerName}) — par ${actor} (×${nextCount})`,
+    (st) => {
+      const target = (st.shopifyOrders || []).find((o) => o.id === orderId);
+      if (!target) return;
+      target.whatsappStatus = target.whatsappStatus === 'confirmed' ? 'confirmed' : 'sent';
+      target.whatsappSentAt = nowIso();
+      target.whatsappSentBy = actor;
+      target.whatsappSentCount = nextCount;
+    }
+  );
+  return (getState().shopifyOrders || []).find((o) => o.id === orderId);
+}
+
+export function updateShopifyOrderStatus(orderId, status) {
+  const existing = (getState().shopifyOrders || []).find((o) => o.id === orderId);
+  if (!existing) return;
+  commit('Shopify', 'Changement statut commande Shopify', `${existing.orderNumber} → ${status}`, (st) => {
+    const target = (st.shopifyOrders || []).find((o) => o.id === orderId);
+    if (!target) return;
+    target.whatsappStatus = status;
+    if (status === 'pending') {
+      target.whatsappSentAt = null;
+      target.whatsappSentBy = '';
+      target.whatsappSentCount = 0;
+    }
+  });
+}
+
+export function deleteShopifyOrder(orderId) {
+  const existing = (getState().shopifyOrders || []).find((o) => o.id === orderId);
+  commit('Shopify', 'Suppression commande Shopify', existing?.orderNumber || orderId, (st) => {
+    st.shopifyOrders = (st.shopifyOrders || []).filter((o) => o.id !== orderId);
+  });
+  if (ui.authUser?.id) {
+    deleteShopifyOrderFromCloud(ui.authUser.id, orderId);
+  }
 }

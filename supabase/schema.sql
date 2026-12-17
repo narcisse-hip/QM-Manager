@@ -196,6 +196,49 @@ create table if not exists public.audit_logs (
   detail text default ''
 );
 
+-- 15. Boutiques Shopify connectées (Webhooks multi-boutiques)
+create table if not exists public.shopify_stores (
+  id text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  store_id text default '',
+  name text not null,
+  shop_domain text not null,
+  webhook_secret text default '',
+  webhook_token text not null,
+  whatsapp_phone text default '',
+  message_template text default '',
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- 16. Commandes Shopify reçues + suivi anti-doublon WhatsApp
+create table if not exists public.shopify_orders (
+  id text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  shopify_store_id text default '',
+  store_id text default '',
+  shop_domain text default '',
+  shopify_order_id text not null,
+  order_number text not null,
+  customer_name text not null default '',
+  customer_phone text default '',
+  customer_email text default '',
+  shipping_address text default '',
+  shipping_city text default '',
+  items jsonb not null default '[]'::jsonb,
+  total_price numeric(14,2) not null default 0,
+  currency text not null default 'XOF',
+  financial_status text default 'pending',
+  note text default '',
+  order_date timestamptz not null default now(),
+  whatsapp_status text not null default 'pending',
+  whatsapp_sent_at timestamptz,
+  whatsapp_sent_by text default '',
+  whatsapp_sent_count integer not null default 0,
+  created_at timestamptz not null default now(),
+  unique (user_id, shopify_order_id)
+);
+
 -- ============================================================================
 -- ROW LEVEL SECURITY (Isolation stricte multi-tenant par utilisateur)
 -- ============================================================================
@@ -206,7 +249,7 @@ begin
   foreach tbl in array array[
     'workspaces','stores','products','sales','accounts','treasury_moves',
     'expenses','revenues','suppliers','purchases','stock_moves','ads',
-    'team_members','audit_logs'
+    'team_members','audit_logs','shopify_stores','shopify_orders'
   ] loop
     execute format('alter table public.%I enable row level security;', tbl);
     execute format('drop policy if exists "Users manage own %s" on public.%I;', tbl, tbl);
@@ -222,8 +265,23 @@ create index if not exists idx_sales_user_date on public.sales(user_id, date des
 create index if not exists idx_expenses_user_date on public.expenses(user_id, date desc);
 create index if not exists idx_products_user_store on public.products(user_id, store_id);
 create index if not exists idx_audit_user_ts on public.audit_logs(user_id, timestamp desc);
+create index if not exists idx_shopify_orders_user_date on public.shopify_orders(user_id, order_date desc);
+create index if not exists idx_shopify_stores_token on public.shopify_stores(webhook_token);
 
 -- Privilèges PostgreSQL pour les utilisateurs connectés (indispensable avec RLS)
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
 alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+
+-- Activer Supabase Realtime sur shopify_orders (réception instantanée dans QM Manager)
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'shopify_orders'
+  ) then
+    alter publication supabase_realtime add table public.shopify_orders;
+  end if;
+exception when others then
+  null;
+end $$;
