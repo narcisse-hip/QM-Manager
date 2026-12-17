@@ -622,15 +622,29 @@ html.dark .topbar { background: rgba(17, 26, 44, 0.92); }
   box-shadow: 0 0 0 3px var(--primary-soft);
 }
 .select-compact {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
   width: auto;
-  padding: 7px 14px;
+  height: auto;
+  min-height: 40px;
+  padding: 9px 36px 9px 16px;
   border-radius: var(--radius-pill);
-  font-size: 13px;
-  font-weight: 500;
-  background: var(--bg-subtle);
-  border-color: transparent;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  background-color: var(--bg-subtle);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 15px 15px;
+  border: 1px solid var(--border);
+  cursor: pointer;
 }
-.select-compact:hover { background: var(--bg-surface); border-color: var(--border); }
+html.dark .select-compact {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394A3B8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+.select-compact:hover { background-color: var(--bg-surface); border-color: var(--border-strong); }
 .field-label {
   display: block;
   font-size: 12px;
@@ -1115,8 +1129,10 @@ textarea:focus-visible {
     font-size: 16px;
   }
   .select-compact {
-    min-height: 42px;
-    font-size: 15px;
+    min-height: 46px;
+    padding: 11px 38px 11px 16px;
+    font-size: 14.5px;
+    line-height: 1.35;
   }
 
   /* Onglets défilables horizontalement sans retour à la ligne désordonné */
@@ -1181,6 +1197,16 @@ textarea:focus-visible {
   .list-row-sub {
     white-space: normal;
     font-size: 13.5px;
+  }
+  .store-row-link {
+    padding: 12px 10px;
+    gap: 10px;
+  }
+  .store-row-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    font-size: 13px;
   }
 
   /* TRANSFORMATION DES TABLEAUX EN CARTES VERTICALES SUR MOBILE */
@@ -2341,6 +2367,91 @@ html.dark .sho-store-card {
   .sho-webhook-code {
     font-size: 12.5px;
   }
+}
+
+/* Lignes boutiques cliquables sur le Dashboard (remplace le bouton Analyser) */
+.store-links-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.store-row-link {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+.store-row-link:hover {
+  background: var(--bg-subtle);
+  border-color: var(--border);
+}
+.store-row-link:active {
+  transform: scale(0.99);
+}
+.store-row-link + .store-row-link {
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+}
+.store-row-link:hover,
+.store-row-link:hover + .store-row-link {
+  border-top-color: transparent;
+}
+.store-row-link:hover {
+  border-radius: 14px;
+}
+.store-row-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+.store-row-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.store-row-info {
+  min-width: 0;
+  flex: 1;
+}
+.store-row-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.store-row-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+.store-row-chevron svg {
+  width: 18px;
+  height: 18px;
+}
+.store-row-link:hover .store-row-chevron {
+  color: var(--primary-text);
+  transform: translateX(2px);
 }
 
 /* Accessibilité : respecter prefers-reduced-motion */

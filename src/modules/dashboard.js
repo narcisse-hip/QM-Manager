@@ -86,7 +86,7 @@ export function renderDashboard(container) {
 
     <!-- LIGNE 1 : BENTO HERO 3 COLONNES (Style Oskool : Barres | Anneau Progression | À suivre) -->
     <div class="grid-bento-hero">
-      <!-- Carte 1 : Chiffre d'affaires & Capsule Chart -->
+      <!-- Carte 1 : Montant encaissé (affiche le montant restant net après livraison) -->
       <div class="card card-pad" style="display:flex;flex-direction:column;justify-content:space-between">
         <div>
           <div class="bento-head">
@@ -94,7 +94,7 @@ export function renderDashboard(container) {
             ${arrowBtn('data-go="sales"', 'Voir les ventes')}
           </div>
           <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-            <span class="font-display num" style="font-size:26px;font-weight:800;color:var(--text-primary)">${money(m.caEncaisse, cur)}</span>
+            <span class="font-display num" style="font-size:26px;font-weight:800;color:var(--text-primary)">${money(m.totalRemainingSales, cur)}</span>
             <span style="font-size:12.5px;color:var(--text-muted)">${int(m.totalProductsSold)} produit(s) vendu(s)</span>
           </div>
         </div>
@@ -156,7 +156,7 @@ export function renderDashboard(container) {
     <div class="grid-kpi-3">
       ${compactKpiCard({
         label: 'Montant restant (Ventes)',
-        value: money(m.totalRemainingSales, cur),
+        value: money(m.caEncaisse, cur),
         sub: `Livraison : −${money(m.totalDeliveryFees, cur)}`,
         iconName: 'wallet',
         tone: 'success',
@@ -177,71 +177,37 @@ export function renderDashboard(container) {
       })}
     </div>
 
-    <!-- LIGNE 3 : BENTO 2 COLONNES (Gauche : Dépenses + Activité récente | Droite : Mes boutiques) -->
+    <!-- LIGNE 3 : BENTO 2 COLONNES (Gauche : Activité récente | Droite : Mes boutiques) -->
     <div class="grid-bento-mid">
-      <div style="display:flex;flex-direction:column;gap:18px">
-        <!-- Carte Dépenses principales -->
-        <div class="card card-pad">
-          <div class="bento-head">
-            <div>
-              <h3 class="card-title">Répartition des charges</h3>
-              <div class="card-sub">Top catégories sur la période</div>
-            </div>
-            ${arrowBtn('data-go="finance"', 'Voir les dépenses')}
-          </div>
-          ${
-            topExp.length === 0
-              ? `<div style="font-size:13px;color:var(--text-muted);padding:12px 0">Aucune dépense enregistrée sur cette période.</div>`
-              : `<div style="display:flex;flex-direction:column;gap:12px">
-                  ${topExp
-                    .map(([cat, val]) => {
-                      const share = m.totalExpenses > 0 ? Math.round((val / m.totalExpenses) * 100) : 0;
-                      return `
-                      <div>
-                        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px">
-                          <span style="font-weight:600;color:var(--text-primary)">${esc(cat)}</span>
-                          <span class="num text-muted"><strong>${money(val, cur)}</strong> (${share}%)</span>
-                        </div>
-                        <div class="prog-track"><div class="prog-fill" style="width:${share}%"></div></div>
-                      </div>
-                    `;
-                    })
-                    .join('')}
-                </div>`
-          }
+      <div class="card card-pad">
+        <div class="bento-head">
+          <h3 class="card-title">Activité récente</h3>
+          ${arrowBtn('data-go="team"', "Voir le journal d'audit")}
         </div>
-
-        <!-- Carte Activité récente (Exact Oskool style) -->
-        <div class="card card-pad">
-          <div class="bento-head">
-            <h3 class="card-title">Activité récente</h3>
-            ${arrowBtn('data-go="team"', "Voir le journal d'audit")}
-          </div>
-          ${
-            st.auditLogs.length === 0
-              ? `<div style="font-size:13px;color:var(--text-muted);padding:12px 0">Aucune opération récente.</div>`
-              : st.auditLogs
-                  .slice(0, 4)
-                  .map(
-                    (log) => `
-                <div class="list-row">
-                  <div class="list-row-left">
-                    <div class="list-row-icon tone-primary">${icon('check-circle-2')}</div>
-                    <div style="min-width:0">
-                      <div class="list-row-title">${esc(log.action)}${log.detail ? ` — ${esc(log.detail)}` : ''}</div>
-                      <div class="list-row-sub">${esc(log.module)} • ${esc(log.user)}</div>
-                    </div>
+        ${
+          st.auditLogs.length === 0
+            ? `<div style="font-size:13px;color:var(--text-muted);padding:12px 0">Aucune opération récente.</div>`
+            : st.auditLogs
+                .slice(0, 5)
+                .map(
+                  (log) => `
+              <div class="list-row">
+                <div class="list-row-left">
+                  <div class="list-row-icon tone-primary">${icon('check-circle-2')}</div>
+                  <div style="min-width:0">
+                    <div class="list-row-title">${esc(log.action)}${log.detail ? ` — ${esc(log.detail)}` : ''}</div>
+                    <div class="list-row-sub">${esc(log.module)} • ${esc(log.user)}</div>
                   </div>
-                  <span style="font-size:11.5px;color:var(--text-muted);white-space:nowrap">${fmtDateTime(log.timestamp)}</span>
                 </div>
-              `
-                  )
-                  .join('')
-          }
-        </div>
+                <span style="font-size:11.5px;color:var(--text-muted);white-space:nowrap">${fmtDateTime(log.timestamp)}</span>
+              </div>
+            `
+                )
+                .join('')
+        }
       </div>
 
-      <!-- Colonne droite : Mes boutiques (Style "Mes formations" d'Oskool) -->
+      <!-- Colonne droite : Mes boutiques (chaque ligne est cliquable pour analyser) -->
       <div class="card card-pad">
         <div class="bento-head" style="flex-wrap:wrap">
           <h3 class="card-title">Mes boutiques</h3>
@@ -254,30 +220,32 @@ export function renderDashboard(container) {
         ${
           filteredStores.length === 0
             ? `<div style="font-size:13px;color:var(--text-muted);padding:20px 0;text-align:center">Aucune boutique dans cette catégorie.</div>`
-            : filteredStores
-                .map(
-                  (s) => `
-              <div class="list-row">
-                <div class="list-row-left">
-                  <div style="width:44px;height:44px;border-radius:14px;background:${esc(s.store.color)};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;flex-shrink:0">
-                    ${esc(s.store.initials)}
-                  </div>
-                  <div style="min-width:0">
-                    <div class="list-row-title">${esc(s.store.name)} <span class="text-muted" style="font-weight:500">• ${esc(s.store.country)}</span></div>
-                    <div class="list-row-sub num">
-                      ${int(s.productsSold)} vendu(s) • Encaissé : <strong>${money(s.caNative, s.store.currency)}</strong> • Restant :
-                      <strong class="text-success">${money(s.remainingNative, s.store.currency)}</strong>
+            : `<div class="store-links-list">
+                ${filteredStores
+                  .map(
+                    (s) => `
+                <button type="button" class="store-row-link" data-focus-store="${s.store.id}" title="Analyser ${esc(s.store.name)}">
+                  <div class="store-row-left">
+                    <div class="store-row-avatar" style="background:${esc(s.store.color)}">
+                      ${esc(s.store.initials)}
+                    </div>
+                    <div class="store-row-info">
+                      <div class="list-row-title">${esc(s.store.name)} <span class="text-muted" style="font-weight:500">• ${esc(s.store.country)}</span></div>
+                      <div class="list-row-sub num">
+                        ${int(s.productsSold)} vendu(s) • Encaissé : <strong>${money(s.caNative, s.store.currency)}</strong> • Restant :
+                        <strong class="text-success">${money(s.remainingNative, s.store.currency)}</strong>
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div style="display:flex;align-items:center;gap:8px">
-                  ${badge(pct(s.marginPct, 0), s.marginPct >= 20 ? 'success' : s.marginPct >= 0 ? 'warning' : 'danger')}
-                  <button class="btn btn-primary btn-sm" data-focus-store="${s.store.id}">Analyser</button>
-                </div>
-              </div>
-            `
-                )
-                .join('')
+                  <div class="store-row-right">
+                    ${badge(pct(s.marginPct, 0), s.marginPct >= 20 ? 'success' : s.marginPct >= 0 ? 'warning' : 'danger')}
+                    <span class="store-row-chevron">${icon('chevron-right')}</span>
+                  </div>
+                </button>
+              `
+                  )
+                  .join('')}
+              </div>`
         }
       </div>
     </div>
