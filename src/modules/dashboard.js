@@ -86,7 +86,7 @@ export function renderDashboard(container) {
 
     <!-- LIGNE 1 : BENTO HERO 3 COLONNES (Style Oskool : Barres | Anneau Progression | À suivre) -->
     <div class="grid-bento-hero">
-      <!-- Carte 1 : Montant encaissé (affiche le montant restant net après livraison) -->
+      <!-- Carte 1 : Montant encaissé (affiche le montant net après déduction livraison) -->
       <div class="card card-pad" style="display:flex;flex-direction:column;justify-content:space-between">
         <div>
           <div class="bento-head">
@@ -95,7 +95,7 @@ export function renderDashboard(container) {
           </div>
           <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px">
             <span class="font-display num" style="font-size:26px;font-weight:800;color:var(--text-primary)">${money(m.totalRemainingSales, cur)}</span>
-            <span style="font-size:12.5px;color:var(--text-muted)">${int(m.totalProductsSold)} produit(s) vendu(s)</span>
+            <span style="font-size:12.5px;color:var(--text-muted)">${int(m.totalProductsSold)} produit(s) vendu(s) • Net après livraison</span>
           </div>
         </div>
         <div class="chart-box-sm"><canvas id="chart-ca-bars"></canvas></div>
@@ -155,9 +155,9 @@ export function renderDashboard(container) {
     <!-- LIGNE 2 : 3 CARTES KPI HORIZONTALES ALIGNÉES -->
     <div class="grid-kpi-3">
       ${compactKpiCard({
-        label: 'Montant restant (Ventes)',
+        label: "Chiffre d'affaires brut",
         value: money(m.caEncaisse, cur),
-        sub: `Livraison : −${money(m.totalDeliveryFees, cur)}`,
+        sub: `Frais de livraison : ${money(m.totalDeliveryFees, cur)}`,
         iconName: 'wallet',
         tone: 'success',
       })}
