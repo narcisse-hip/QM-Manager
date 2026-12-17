@@ -1,16 +1,11 @@
-// Vercel Serverless Function — Récepteur Webhook multi-boutiques Shopify (orders/create)
+// Vercel Serverless Function — Récepteur Webhook multi-boutiques Shopify + Apps COD (EasySell / Releasit)
 // URL : https://<votre-domaine>/api/shopify-webhook?shop_id=<ID>&token=<WEBHOOK_TOKEN>
 import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 
-export const config = {
-  api: {
-    bodyParser: false,
-  },
-};
-
 function readRawBody(req) {
   return new Promise((resolve, reject) => {
+    if (req.readableEnded) return resolve(Buffer.alloc(0));
     const chunks = [];
     req.on('data', (chunk) => chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk));
     req.on('end', () => resolve(Buffer.concat(chunks)));
@@ -48,14 +43,49 @@ function normKey(str) {
     .trim();
 }
 
-/** Collecte toutes les paires clé/valeur depuis note_attributes, line_items.properties et order.note */
-function collectExtraAttributes(order) {
+/** Parse une chaîne JSON ou x-www-form-urlencoded */
+function parseBodyString(text, contentType = '') {
+  const trimmed = String(text || '').trim();
+  if (!trimmed) return {};
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      return JSON.parse(trimmed);
+    } catch {
+      // continue
+    }
+  }
+  if (contentType.includes('application/x-www-form-urlencoded') || trimmed.includes('=')) {
+    const params = new URLSearchParams(trimmed);
+    const obj = {};
+    for (const [k, v] of params.entries()) {
+      obj[k] = v;
+    }
+    if (typeof obj.payload === 'string' && obj.payload.trim().startsWith('{')) {
+      try {
+        return JSON.parse(obj.payload);
+      } catch {
+        // ignore
+      }
+    }
+    return obj;
+  }
+  return {};
+}
+
+/** Collecte toutes les paires clé/valeur depuis note_attributes, line_items.properties, order.note et champs plats EasySell */
+export function collectExtraAttributes(order) {
   const entries = [];
 
   if (Array.isArray(order.note_attributes)) {
     for (const attr of order.note_attributes) {
       if (attr && attr.name && attr.value !== undefined && attr.value !== null && String(attr.value).trim()) {
         entries.push({ key: normKey(attr.name), rawKey: String(attr.name).trim(), value: String(attr.value).trim() });
+      }
+    }
+  } else if (order.note_attributes && typeof order.note_attributes === 'object') {
+    for (const [k, v] of Object.entries(order.note_attributes)) {
+      if (v !== undefined && v !== null && String(v).trim()) {
+        entries.push({ key: normKey(k), rawKey: k, value: String(v).trim() });
       }
     }
   }
@@ -72,7 +102,7 @@ function collectExtraAttributes(order) {
     }
   }
 
-  // Parsing des lignes "Clé : Valeur" dans order.note (ex: apps COD Releasit / EasySell)
+  // Parsing des lignes "Clé : Valeur" dans order.note (ex: apps COD EasySell / Releasit)
   if (typeof order.note === 'string' && order.note.trim()) {
     for (const line of order.note.split(/\r?\n/)) {
       const idx = line.indexOf(':');
@@ -83,6 +113,14 @@ function collectExtraAttributes(order) {
           entries.push({ key: normKey(k), rawKey: k, value: v });
         }
       }
+    }
+  }
+
+  // Champs plats directs (ex: webhook direct EasySell / Make / Zapier)
+  for (const [k, v] of Object.entries(order)) {
+    if (typeof v === 'string' || typeof v === 'number') {
+      const val = String(v).trim();
+      if (val) entries.push({ key: normKey(k), rawKey: k, value: val });
     }
   }
 
@@ -105,100 +143,125 @@ function parsePriceValue(val) {
   return Number.isFinite(n) ? n : 0;
 }
 
-function extractCustomerName(order, attrs) {
+export function extractOrderRecord(order, store, shopHeader = '', contentType = '') {
+  const attrs = collectExtraAttributes(order);
+
   const ship = order.shipping_address || {};
   const bill = order.billing_address || {};
   const cust = order.customer || {};
   const defAddr = cust.default_address || {};
-
   const fromFirstLast = (obj) => [obj.first_name, obj.last_name].filter(Boolean).join(' ').trim();
 
+  // 1. Nom & Prénom
   const attrFirst = findAttr(attrs, [/^prenom/, /first[\s_-]?name/]);
   const attrLast = findAttr(attrs, [/^nom(\s+de\s+famille)?$/, /last[\s_-]?name/]);
-  const attrFull = findAttr(attrs, [/nom\s+complet/, /full[\s_-]?name/, /^nom\s*(&|et)\s*prenom/, /^client$/, /^name$/, /^nom$/]);
+  const attrFull = findAttr(attrs, [
+    /nom\s+complet/,
+    /full[\s_-]?name/,
+    /customer[\s_-]?name/,
+    /^nom\s*(&|et)\s*prenom/,
+    /^client$/,
+    /^nom$/,
+  ]);
 
-  const full =
-    ship.name ||
-    fromFirstLast(ship) ||
-    fromFirstLast(cust) ||
-    defAddr.name ||
-    fromFirstLast(defAddr) ||
-    bill.name ||
-    fromFirstLast(bill) ||
-    attrFull ||
-    [attrFirst, attrLast].filter(Boolean).join(' ').trim() ||
-    ship.company ||
-    bill.company ||
-    order.contact_email ||
-    order.email ||
-    cust.email ||
-    'Client Shopify';
+  const customerName =
+    String(
+      ship.name ||
+        fromFirstLast(ship) ||
+        fromFirstLast(cust) ||
+        defAddr.name ||
+        fromFirstLast(defAddr) ||
+        bill.name ||
+        fromFirstLast(bill) ||
+        order.customer_name ||
+        order.full_name ||
+        [order.first_name, order.last_name].filter(Boolean).join(' ').trim() ||
+        attrFull ||
+        [attrFirst, attrLast].filter(Boolean).join(' ').trim() ||
+        ship.company ||
+        bill.company ||
+        order.contact_email ||
+        order.email ||
+        cust.email ||
+        'Client Shopify'
+    ).trim() || 'Client Shopify';
 
-  return String(full).trim() || 'Client Shopify';
-}
+  // 2. Téléphone
+  const customerPhone = String(
+    ship.phone ||
+      order.phone ||
+      order.customer_phone ||
+      order.phone_number ||
+      order.whatsapp ||
+      cust.phone ||
+      defAddr.phone ||
+      bill.phone ||
+      findAttr(attrs, [/whatsapp/, /telephone/, /^tel\b/, /phone/, /mobile/, /numero/, /contact/]) ||
+      ''
+  ).trim();
 
-function extractPhone(order, attrs) {
-  const raw =
-    order.shipping_address?.phone ||
-    order.phone ||
-    order.customer?.phone ||
-    order.customer?.default_address?.phone ||
-    order.billing_address?.phone ||
-    findAttr(attrs, [/whatsapp/, /telephone/, /^tel\b/, /phone/, /mobile/, /numero/, /contact/]) ||
-    '';
-  return String(raw).trim();
-}
-
-function extractAddress(order, attrs) {
-  const ship = order.shipping_address || {};
-  const bill = order.billing_address || {};
-  const def = order.customer?.default_address || {};
-
+  // 3. Adresse
   const pickAddr = (a) => [a.address1, a.address2, a.province, a.country].filter(Boolean).join(', ').trim();
+  const fromShopifyAddr = pickAddr(ship) || pickAddr(bill) || pickAddr(defAddr);
+  let shippingAddress = fromShopifyAddr;
+  if (!shippingAddress) {
+    const addrParts = [
+      order.shipping_address_text || order.address || order.address1 || '',
+      findAttr(attrs, [/adresse/, /address/, /rue/, /street/]),
+      findAttr(attrs, [/quartier/, /commune/, /arrondissement/, /secteur/, /repere/, /landmark/]),
+      findAttr(attrs, [/region/, /province/, /pays/, /country/]),
+    ]
+      .map((s) => String(s || '').trim())
+      .filter(Boolean);
+    shippingAddress = [...new Set(addrParts)].join(', ').trim();
+  }
 
-  const fromShopify = pickAddr(ship) || pickAddr(bill) || pickAddr(def);
-  if (fromShopify) return fromShopify;
+  // 4. Ville
+  const shippingCity = String(
+    ship.city ||
+      bill.city ||
+      defAddr.city ||
+      order.city ||
+      order.shipping_city ||
+      ship.province ||
+      bill.province ||
+      findAttr(attrs, [/ville/, /city/, /commune/, /localite/, /region/]) ||
+      ''
+  ).trim();
 
-  const addrParts = [
-    findAttr(attrs, [/adresse/, /address/, /rue/, /street/]),
-    findAttr(attrs, [/quartier/, /commune/, /arrondissement/, /secteur/, /repere/, /landmark/]),
-    findAttr(attrs, [/region/, /province/, /pays/, /country/]),
-  ].filter(Boolean);
+  // 5. Articles
+  let items = [];
+  if (Array.isArray(order.line_items) && order.line_items.length > 0) {
+    items = order.line_items.map((item) => ({
+      title: item.title || item.name || 'Article',
+      variant: item.variant_title || '',
+      qty: Number(item.current_quantity ?? item.quantity) || 1,
+      price:
+        parsePriceValue(item.price) ||
+        parsePriceValue(item.price_set?.shop_money?.amount) ||
+        parsePriceValue(item.price_set?.presentment_money?.amount) ||
+        0,
+      sku: item.sku || '',
+    }));
+  } else if (order.product_title || order.product_name || order.product) {
+    items = [
+      {
+        title: String(order.product_title || order.product_name || order.product).trim(),
+        variant: String(order.variant_title || order.variant || '').trim(),
+        qty: Math.max(1, Number(order.quantity || order.qty) || 1),
+        price: parsePriceValue(order.price || order.total_price || order.total),
+        sku: String(order.sku || '').trim(),
+      },
+    ];
+  }
 
-  return [...new Set(addrParts)].join(', ').trim();
-}
-
-function extractCity(order, attrs) {
-  const raw =
-    order.shipping_address?.city ||
-    order.billing_address?.city ||
-    order.customer?.default_address?.city ||
-    order.shipping_address?.province ||
-    order.billing_address?.province ||
-    findAttr(attrs, [/ville/, /city/, /commune/, /localite/, /region/]) ||
-    '';
-  return String(raw).trim();
-}
-
-function extractItems(order) {
-  const lines = Array.isArray(order.line_items) ? order.line_items : [];
-  return lines.map((item) => ({
-    title: item.title || item.name || 'Article',
-    variant: item.variant_title || '',
-    qty: Number(item.current_quantity ?? item.quantity) || 1,
-    price:
-      parsePriceValue(item.price) ||
-      parsePriceValue(item.price_set?.shop_money?.amount) ||
-      parsePriceValue(item.price_set?.presentment_money?.amount) ||
-      0,
-    sku: item.sku || '',
-  }));
-}
-
-function extractTotalPrice(order, items) {
-  const candidates = [
+  // 6. Montant total
+  const totalCandidates = [
     order.current_total_price,
     order.total_price,
+    order.total,
+    order.order_total,
+    order.price,
     order.current_total_price_set?.shop_money?.amount,
     order.total_price_set?.shop_money?.amount,
     order.current_total_price_set?.presentment_money?.amount,
@@ -206,19 +269,65 @@ function extractTotalPrice(order, items) {
     order.subtotal_price,
     order.total_line_items_price,
   ];
-  for (const c of candidates) {
+  let totalPrice = 0;
+  for (const c of totalCandidates) {
     const val = parsePriceValue(c);
-    if (val > 0) return val;
+    if (val > 0) {
+      totalPrice = val;
+      break;
+    }
   }
-  // Dernier recours : somme des articles
-  const sumItems = (items || []).reduce((acc, it) => acc + (Number(it.price) || 0) * Math.max(1, Number(it.qty) || 1), 0);
-  return sumItems > 0 ? sumItems : 0;
-}
+  if (totalPrice === 0 && items.length > 0) {
+    totalPrice = items.reduce((acc, it) => acc + (Number(it.price) || 0) * Math.max(1, Number(it.qty) || 1), 0);
+  }
 
-function extractNote(order, attrs) {
-  if (typeof order.note === 'string' && order.note.trim()) return order.note.trim();
-  const noteAttr = findAttr(attrs, [/note/, /commentaire/, /instruction/, /remarque/, /message/]);
-  return noteAttr || '';
+  // 7. Note (+ diagnostic compact uniquement si aucune donnée n'a pu être extraite)
+  let note =
+    (typeof order.note === 'string' && order.note.trim()) ||
+    findAttr(attrs, [/note/, /commentaire/, /instruction/, /remarque/, /message/]) ||
+    '';
+
+  if (!note && customerName === 'Client Shopify' && !customerPhone && totalPrice === 0 && items.length === 0) {
+    const keys = Object.keys(order || {}).slice(0, 15).join(', ');
+    note = `[Diagnostic Webhook] content-type=${contentType || 'inconnu'} | clés reçues: ${keys || 'aucune (corps vide)'}`;
+  }
+
+  const shopifyOrderId = String(order.id || order.order_id || order.order_number || `${Date.now()}`);
+  const orderNumber = String(
+    order.name ||
+      order.order_name ||
+      (order.order_number ? `#${order.order_number}` : `#${shopifyOrderId.slice(-5)}`)
+  );
+
+  return {
+    id: `sho_${store.id}_${shopifyOrderId}`,
+    user_id: store.user_id,
+    shopify_store_id: store.id,
+    store_id: store.store_id || '',
+    shop_domain: shopHeader || store.shop_domain || '',
+    shopify_order_id: shopifyOrderId,
+    order_number: orderNumber,
+    customer_name: customerName,
+    customer_phone: customerPhone,
+    customer_email: String(order.contact_email || order.email || cust.email || '').trim(),
+    shipping_address: shippingAddress,
+    shipping_city: shippingCity,
+    items,
+    total_price: totalPrice,
+    currency: String(
+      order.currency ||
+        order.presentment_currency ||
+        order.total_price_set?.shop_money?.currency_code ||
+        'XOF'
+    ).toUpperCase(),
+    financial_status: String(order.financial_status || 'pending'),
+    note,
+    order_date: order.created_at || new Date().toISOString(),
+    whatsapp_status: 'pending',
+    whatsapp_sent_at: null,
+    whatsapp_sent_by: '',
+    whatsapp_sent_count: 0,
+  };
 }
 
 export default async function handler(req, res) {
@@ -233,8 +342,8 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
     return res.status(200).json({
       ok: true,
-      service: 'QM Manager — Shopify Multi-Store Webhook Receiver',
-      hint: 'Configurez ce endpoint dans Shopify Admin > Paramètres > Notifications > Webhooks (orders/create).',
+      service: 'QM Manager — Shopify + EasySell COD Webhook Receiver',
+      hint: 'Configurez ce endpoint dans Shopify Admin > Paramètres > Notifications > Webhooks (orders/create, format JSON).',
     });
   }
 
@@ -250,6 +359,7 @@ export default async function handler(req, res) {
     });
   }
 
+  const contentType = String(req.headers['content-type'] || '').toLowerCase();
   let rawBody = null;
   let payload = null;
 
@@ -258,31 +368,27 @@ export default async function handler(req, res) {
 
   if (Buffer.isBuffer(req.body) && req.body.length > 0) {
     rawBody = req.body;
-    try {
-      payload = JSON.parse(rawBody.toString('utf8') || '{}');
-    } catch {
-      return res.status(400).json({ error: 'Payload JSON Shopify invalide (buffer).' });
-    }
+    payload = parseBodyString(rawBody.toString('utf8'), contentType);
   } else if (typeof req.body === 'string' && req.body.trim().length > 0) {
     rawBody = Buffer.from(req.body, 'utf8');
-    try {
-      payload = JSON.parse(req.body);
-    } catch {
-      return res.status(400).json({ error: 'Payload JSON Shopify invalide (string).' });
-    }
+    payload = parseBodyString(req.body, contentType);
   } else if (hasNonEmptyBodyObj) {
     payload = req.body;
   } else {
     try {
       rawBody = await readRawBody(req);
-      payload = JSON.parse(rawBody.toString('utf8') || '{}');
+      payload = parseBodyString(rawBody.toString('utf8'), contentType);
     } catch (err) {
-      return res.status(400).json({ error: 'Lecture ou parsing JSON Shopify impossible', detail: err.message });
+      return res.status(400).json({ error: 'Lecture du corps de requête impossible', detail: err.message });
     }
   }
 
-  // Supporte aussi les payloads enveloppés { order: { ... } }
-  const order = payload && typeof payload.order === 'object' && payload.order !== null ? payload.order : payload;
+  // Déballe si le payload est enveloppé { order: {...} } ou { data: {...} }
+  const order =
+    (payload && typeof payload.order === 'object' && payload.order !== null && payload.order) ||
+    (payload && typeof payload.data === 'object' && payload.data !== null && payload.data) ||
+    payload ||
+    {};
 
   const shopId = String(req.query?.shop_id || '').trim();
   const token = String(req.query?.token || '').trim();
@@ -327,48 +433,9 @@ export default async function handler(req, res) {
     }
   }
 
-  if (!order || typeof order !== 'object') {
-    return res.status(400).json({ error: 'Payload JSON Shopify vide ou invalide.' });
-  }
+  const record = extractOrderRecord(order, store, shopHeader, contentType);
 
-  const attrs = collectExtraAttributes(order);
-  const items = extractItems(order);
-  const totalPrice = extractTotalPrice(order, items);
-
-  const shopifyOrderId = String(order.id || order.order_number || `${Date.now()}`);
-  const orderNumber = String(order.name || (order.order_number ? `#${order.order_number}` : `#${shopifyOrderId.slice(-5)}`));
-
-  const record = {
-    id: `sho_${store.id}_${shopifyOrderId}`,
-    user_id: store.user_id,
-    shopify_store_id: store.id,
-    store_id: store.store_id || '',
-    shop_domain: shopHeader || store.shop_domain || '',
-    shopify_order_id: shopifyOrderId,
-    order_number: orderNumber,
-    customer_name: extractCustomerName(order, attrs),
-    customer_phone: extractPhone(order, attrs),
-    customer_email: String(order.contact_email || order.email || order.customer?.email || '').trim(),
-    shipping_address: extractAddress(order, attrs),
-    shipping_city: extractCity(order, attrs),
-    items,
-    total_price: totalPrice,
-    currency: String(
-      order.currency ||
-        order.presentment_currency ||
-        order.total_price_set?.shop_money?.currency_code ||
-        'XOF'
-    ).toUpperCase(),
-    financial_status: String(order.financial_status || 'pending'),
-    note: extractNote(order, attrs),
-    order_date: order.created_at || new Date().toISOString(),
-    whatsapp_status: 'pending',
-    whatsapp_sent_at: null,
-    whatsapp_sent_by: '',
-    whatsapp_sent_count: 0,
-  };
-
-  // 4. Insertion anti-doublon stricte sur (user_id, shopify_order_id)
+  // 3. Insertion anti-doublon stricte sur (user_id, shopify_order_id)
   const { data: inserted, error: insertErr } = await sb
     .from('shopify_orders')
     .upsert(record, { onConflict: 'user_id,shopify_order_id', ignoreDuplicates: true })
@@ -382,10 +449,11 @@ export default async function handler(req, res) {
   return res.status(200).json({
     ok: true,
     store: store.name,
-    order_number: orderNumber,
+    order_number: record.order_number,
     customer_name: record.customer_name,
     customer_phone: record.customer_phone,
     total_price: record.total_price,
+    items_count: record.items.length,
     duplicate: !inserted || inserted.length === 0,
   });
 }
