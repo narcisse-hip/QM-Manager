@@ -59,7 +59,7 @@ export function renderSales(container) {
 
     <!-- Résumé des ventes par boutique -->
     <div class="card card-pad">
-      <div class="bento-head" style="margin-bottom:16px">
+      <div class="toolbar" style="margin-bottom:16px">
         <div>
           <h2 class="card-title">Résumé des Ventes par Boutique</h2>
           <div class="card-sub">Synthèse consolidée sur la période sélectionnée (WhatsApp, COD & ventes directes)</div>

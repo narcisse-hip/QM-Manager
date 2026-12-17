@@ -1106,6 +1106,8 @@ textarea:focus-visible {
   /* Cartes & Graphiques */
   .card-pad { padding: 16px; }
   .card-header { padding: 14px 16px; }
+  .bento-head { flex-wrap: wrap; gap: 10px; }
+  .bento-head > .btn { width: 100%; }
   .kpi-card { padding: 15px 16px; }
   .kpi-pill-card { padding: 14px 16px; }
   .kpi-value { font-size: clamp(17px, 4.8vw, 20px); }
