@@ -1,8 +1,8 @@
 // Module Commandes Shopify Multi-Boutiques & Transfert WhatsApp 1 Clic (Anti-Doublon)
 import { CURRENCIES, DEFAULT_WA_TEMPLATE, SHOPIFY_WA_STATUSES } from '../core/constants.js';
-import { getState, notify, ui } from '../core/store.js';
-import { esc, money, num, todayStr } from '../core/utils.js';
-import { closeModal, confirmDialog, emptyState, icon, kpiCard, openModal, refreshIcons, showToast } from '../layout/ui.js';
+import { getState, hydrateFromCloud, mergeIncomingShopifyOrders, notify, ui } from '../core/store.js';
+import { esc, initials, money, num, todayStr } from '../core/utils.js';
+import { closeModal, confirmDialog, emptyState, icon, openModal, refreshIcons, showToast } from '../layout/ui.js';
 import {
   buildWhatsAppOrderMessage,
   buildWhatsAppUrl,
@@ -20,16 +20,14 @@ import {
   loadWorkspaceFromCloud,
   upsertShopifyStoreToCloud,
 } from '../services/supabase.js';
-import { hydrateFromCloud, mergeIncomingShopifyOrders } from '../core/store.js';
 
-function formatDateTime(iso) {
+function formatShortDate(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return String(iso);
   return d.toLocaleString('fr-FR', {
     day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
+    month: 'short',
     hour: '2-digit',
     minute: '2-digit',
   });
@@ -71,45 +69,73 @@ export function renderShopify(container) {
   const activeStoresCount = shopifyStores.filter((s) => s.active !== false).length;
 
   container.innerHTML = `
-    <div class="kpi-grid kpi-grid-4">
-      ${kpiCard({
-        label: 'À transférer WhatsApp',
-        value: String(pendingCount),
-        sub: pendingCount > 0 ? 'En attente de transfert équipe' : 'Toutes les commandes sont traitées',
-        tone: pendingCount > 0 ? 'warning' : 'success',
-        iconName: 'clock-alert',
-      })}
-      ${kpiCard({
-        label: 'Transférées WhatsApp',
-        value: String(sentCount),
-        sub: 'Protégées contre les doublons',
-        tone: 'success',
-        iconName: 'check-check',
-      })}
-      ${kpiCard({
-        label: 'Commandes reçues',
-        value: String(allOrders.length),
-        sub: 'Toutes boutiques Shopify confondues',
-        tone: 'primary',
-        iconName: 'shopping-cart',
-      })}
-      ${kpiCard({
-        label: 'Boutiques Shopify',
-        value: `${activeStoresCount} / ${shopifyStores.length}`,
-        sub: 'Webhooks actifs en temps réel',
-        tone: 'info',
-        iconName: 'store',
-      })}
-    </div>
+    <section class="sho-hero-grid">
+      <div class="sho-stat-card ${pendingCount > 0 ? 'tone-warning' : 'tone-success'}">
+        <div class="sho-stat-top">
+          <span class="sho-stat-label">À transférer</span>
+          <span class="sho-stat-icon">${icon('clock-alert')}</span>
+        </div>
+        <div class="sho-stat-value">${pendingCount}</div>
+        <div class="sho-stat-hint">${pendingCount > 0 ? 'En attente de transfert WA' : 'File traitée à 100%'}</div>
+      </div>
 
-    <div class="tabs-bar" style="margin-bottom:18px">
-      <button class="tab-btn ${tab === 'orders' ? 'active' : ''}" data-tab="orders">
-        Commandes reçues (${allOrders.length})
-        ${pendingCount > 0 ? `<span class="badge warning" style="margin-left:6px">${pendingCount}</span>` : ''}
-      </button>
-      <button class="tab-btn ${tab === 'stores' ? 'active' : ''}" data-tab="stores">
-        Boutiques Shopify & Webhooks (${shopifyStores.length})
-      </button>
+      <div class="sho-stat-card tone-success">
+        <div class="sho-stat-top">
+          <span class="sho-stat-label">Transférées WA</span>
+          <span class="sho-stat-icon">${icon('shield-check')}</span>
+        </div>
+        <div class="sho-stat-value">${sentCount}</div>
+        <div class="sho-stat-hint">Protégées anti-doublon</div>
+      </div>
+
+      <div class="sho-stat-card tone-primary">
+        <div class="sho-stat-top">
+          <span class="sho-stat-label">Total commandes</span>
+          <span class="sho-stat-icon">${icon('shopping-bag')}</span>
+        </div>
+        <div class="sho-stat-value">${allOrders.length}</div>
+        <div class="sho-stat-hint">Toutes boutiques Shopify</div>
+      </div>
+
+      <div class="sho-stat-card tone-info">
+        <div class="sho-stat-top">
+          <span class="sho-stat-label">Boutiques actives</span>
+          <span class="sho-stat-icon">${icon('store')}</span>
+        </div>
+        <div class="sho-stat-value">${activeStoresCount}<span class="sho-stat-sub">/${shopifyStores.length}</span></div>
+        <div class="sho-stat-hint">Webhooks en temps réel</div>
+      </div>
+    </section>
+
+    <div class="sho-subnav-bar">
+      <div class="sho-segmented" role="tablist">
+        <button class="sho-seg-btn ${tab === 'orders' ? 'active' : ''}" data-tab="orders" role="tab">
+          ${icon('inbox')}
+          <span>Commandes</span>
+          <span class="sho-seg-count ${pendingCount > 0 ? 'has-pending' : ''}">${allOrders.length}</span>
+        </button>
+        <button class="sho-seg-btn ${tab === 'stores' ? 'active' : ''}" data-tab="stores" role="tab">
+          ${icon('webhook')}
+          <span>Boutiques & Webhooks</span>
+          <span class="sho-seg-count">${shopifyStores.length}</span>
+        </button>
+      </div>
+
+      <div class="sho-subnav-actions">
+        ${
+          ui.authUser
+            ? `<button class="btn btn-secondary btn-sm" id="btn-refresh-shopify" title="Synchroniser les commandes">
+                ${icon('refresh-cw')}<span>Actualiser</span>
+              </button>`
+            : ''
+        }
+        <button class="btn btn-secondary btn-sm" id="btn-test-shopify-order">
+          ${icon('plus')}<span>Simuler</span>
+        </button>
+        <button class="btn btn-primary btn-sm" id="btn-quick-connect-shop">
+          ${icon('link')}<span>Connecter Shopify</span>
+        </button>
+      </div>
     </div>
 
     <div id="shopify-tab-content"></div>
@@ -120,6 +146,27 @@ export function renderShopify(container) {
       ui.subTab.shopify = btn.dataset.tab;
       notify();
     });
+  });
+
+  container.querySelector('#btn-refresh-shopify')?.addEventListener('click', async () => {
+    if (!ui.authUser?.id) return;
+    try {
+      const fresh = await loadWorkspaceFromCloud(ui.authUser.id);
+      if (fresh) {
+        hydrateFromCloud(fresh);
+        showToast('Commandes Shopify synchronisées', 'success');
+      }
+    } catch (err) {
+      showToast(`Erreur actualisation : ${err.message}`, 'error');
+    }
+  });
+
+  container.querySelector('#btn-quick-connect-shop')?.addEventListener('click', () => {
+    openShopifyStoreModal();
+  });
+
+  container.querySelector('#btn-test-shopify-order')?.addEventListener('click', () => {
+    openSimulateOrderModal(shopifyStores);
   });
 
   const body = container.querySelector('#shopify-tab-content');
@@ -138,6 +185,14 @@ function renderShopifyOrdersTab(body, st, shopifyStores, allOrders) {
   const statusFilter = ui.shopifyStatusFilter || 'ALL';
   const q = (ui.shopifySearch || '').trim().toLowerCase();
 
+  const counts = {
+    ALL: allOrders.length,
+    pending: allOrders.filter((o) => o.whatsappStatus === 'pending').length,
+    sent: allOrders.filter((o) => o.whatsappStatus === 'sent').length,
+    confirmed: allOrders.filter((o) => o.whatsappStatus === 'confirmed').length,
+    cancelled: allOrders.filter((o) => o.whatsappStatus === 'cancelled').length,
+  };
+
   const filtered = allOrders.filter((o) => {
     if (storeFilter !== 'ALL' && o.shopifyStoreId !== storeFilter && o.shopDomain !== storeFilter) return false;
     if (statusFilter !== 'ALL' && o.whatsappStatus !== statusFilter) return false;
@@ -151,150 +206,187 @@ function renderShopifyOrdersTab(body, st, shopifyStores, allOrders) {
   const findShop = (o) =>
     shopifyStores.find((s) => s.id === o.shopifyStoreId || (o.shopDomain && s.shopDomain === o.shopDomain)) || null;
 
+  const statusPills = [
+    { id: 'ALL', label: 'Toutes', count: counts.ALL },
+    { id: 'pending', label: 'À transférer', count: counts.pending, dot: 'warning' },
+    { id: 'sent', label: 'Transférées', count: counts.sent, dot: 'success' },
+    { id: 'confirmed', label: 'Confirmées', count: counts.confirmed, dot: 'info' },
+    { id: 'cancelled', label: 'Annulées', count: counts.cancelled, dot: 'danger' },
+  ];
+
   body.innerHTML = `
-    <div class="bento-card">
-      <div class="toolbar" style="margin-bottom:14px">
-        <div>
-          <h3 class="bento-title">File des Commandes Shopify</h3>
-          <p class="bento-sub">Transfert WhatsApp en 1 clic sans API Business — suivi anti-doublon par commande</p>
+    <div class="sho-panel">
+      <div class="sho-toolbar-row">
+        <div class="sho-status-pills" role="group" aria-label="Filtrer par statut">
+          ${statusPills
+            .map(
+              (p) => `
+              <button class="sho-pill ${statusFilter === p.id ? 'active' : ''}" data-filter-status="${p.id}">
+                ${p.dot ? `<span class="sho-dot tone-${p.dot}"></span>` : ''}
+                <span>${p.label}</span>
+                <span class="sho-pill-num">${p.count}</span>
+              </button>
+            `
+            )
+            .join('')}
         </div>
-        <div class="toolbar-actions">
+
+        <div class="sho-search-group">
+          <div class="search-box sho-search-input">
+            ${icon('search')}
+            <input class="input" id="shopify-search" placeholder="Rechercher #commande, client, tél, ville..." value="${esc(ui.shopifySearch || '')}" />
+          </div>
           ${
-            ui.authUser
-              ? `<button class="btn btn-secondary" id="btn-refresh-shopify" title="Synchroniser les nouvelles commandes">
-                  ${icon('refresh-cw')}<span>Actualiser</span>
-                </button>`
+            shopifyStores.length > 1
+              ? `<select class="select sho-store-select" id="shopify-filter-store" aria-label="Filtrer par boutique Shopify">
+                  <option value="ALL">Toutes les boutiques</option>
+                  ${shopifyStores
+                    .map((s) => `<option value="${s.id}" ${storeFilter === s.id ? 'selected' : ''}>${esc(s.name)}</option>`)
+                    .join('')}
+                </select>`
               : ''
           }
-          <button class="btn btn-secondary" id="btn-test-shopify-order">
-            ${icon('plus')}<span>Simuler / Ajouter</span>
-          </button>
-          <button class="btn btn-primary" id="btn-quick-connect-shop">
-            ${icon('link')}<span>Connecter Shopify</span>
-          </button>
         </div>
-      </div>
-
-      <div class="shopify-filters-bar">
-        <div class="search-box" style="flex:1;min-width:180px">
-          ${icon('search')}
-          <input class="input" id="shopify-search" placeholder="Rechercher #commande, client, tél, ville..." value="${esc(ui.shopifySearch || '')}" />
-        </div>
-        <select class="select" id="shopify-filter-store" aria-label="Filtrer par boutique Shopify">
-          <option value="ALL">Toutes les boutiques Shopify</option>
-          ${shopifyStores
-            .map((s) => `<option value="${s.id}" ${storeFilter === s.id ? 'selected' : ''}>${esc(s.name)}</option>`)
-            .join('')}
-        </select>
-        <select class="select" id="shopify-filter-status" aria-label="Filtrer par statut WhatsApp">
-          <option value="ALL" ${statusFilter === 'ALL' ? 'selected' : ''}>Tous les statuts</option>
-          <option value="pending" ${statusFilter === 'pending' ? 'selected' : ''}>À transférer</option>
-          <option value="sent" ${statusFilter === 'sent' ? 'selected' : ''}>Transférées WA</option>
-          <option value="confirmed" ${statusFilter === 'confirmed' ? 'selected' : ''}>Confirmées</option>
-          <option value="cancelled" ${statusFilter === 'cancelled' ? 'selected' : ''}>Annulées</option>
-        </select>
       </div>
 
       ${
         filtered.length
-          ? `<div class="shopify-orders-list">
+          ? `<div class="sho-orders-grid">
               ${filtered
                 .map((o) => {
                   const shop = findShop(o);
                   const statusMeta = SHOPIFY_WA_STATUSES[o.whatsappStatus] || SHOPIFY_WA_STATUSES.pending;
-                  const alreadySent = num(o.whatsappSentCount) > 0 || o.whatsappStatus === 'sent' || o.whatsappStatus === 'confirmed';
-                  const itemsSummary = (o.items || [])
-                    .map((it) => `${Math.max(1, num(it.qty) || 1)}× ${it.title}${it.variant ? ` (${it.variant})` : ''}`)
-                    .join(' • ');
+                  const alreadySent =
+                    num(o.whatsappSentCount) > 0 || o.whatsappStatus === 'sent' || o.whatsappStatus === 'confirmed';
                   const shopLabel = shop?.name || o.shopDomain || 'Boutique Shopify';
+                  const locationText = [o.shippingCity, o.shippingAddress].filter(Boolean).join(' · ') || 'Adresse non renseignée';
+                  const itemsList = Array.isArray(o.items) && o.items.length ? o.items : [{ title: 'Article', qty: 1 }];
 
                   return `
-                    <article class="shopify-order-card ${alreadySent ? 'is-sent' : 'is-pending'}">
-                      <div class="shopify-order-head">
-                        <div class="shopify-order-id-wrap">
-                          <span class="shopify-order-num">${esc(o.orderNumber)}</span>
-                          <span class="badge info">${esc(shopLabel)}</span>
-                          <span class="badge ${statusMeta.tone}">${esc(statusMeta.label)}</span>
+                    <article class="sho-order-card status-${esc(o.whatsappStatus || 'pending')}">
+                      <header class="sho-card-head">
+                        <div class="sho-card-head-left">
+                          <span class="sho-order-badge">${esc(o.orderNumber)}</span>
+                          <span class="sho-shop-chip">${icon('store')}<span>${esc(shopLabel)}</span></span>
+                          <span class="sho-status-chip tone-${statusMeta.tone}">
+                            <span class="sho-dot tone-${statusMeta.tone}"></span>
+                            ${esc(statusMeta.label)}
+                          </span>
                         </div>
-                        <div class="shopify-order-amount">${money(o.totalPrice, o.currency || 'XOF')}</div>
-                      </div>
+                        <div class="sho-card-head-right">
+                          <div class="sho-price">${money(o.totalPrice, o.currency || 'XOF')}</div>
+                          <div class="sho-date">${formatShortDate(o.orderDate)}</div>
+                        </div>
+                      </header>
 
-                      <div class="shopify-order-meta">
-                        <span>${icon('user')}<strong>${esc(o.customerName || 'Client')}</strong></span>
-                        <span>${icon('phone')}${esc(o.customerPhone || 'Sans téléphone')}</span>
-                        <span>${icon('map-pin')}${esc([o.shippingCity, o.shippingAddress].filter(Boolean).join(' — ') || 'Adresse non renseignée')}</span>
-                        <span>${icon('calendar')}${formatDateTime(o.orderDate)}</span>
-                      </div>
+                      <div class="sho-card-body">
+                        <div class="sho-info-block sho-customer-block">
+                          <div class="sho-avatar">${esc(initials(o.customerName || 'CS'))}</div>
+                          <div class="sho-customer-details">
+                            <div class="sho-customer-name">${esc(o.customerName || 'Client Shopify')}</div>
+                            <div class="sho-customer-line">
+                              ${icon('phone')}
+                              <span>${esc(o.customerPhone || 'Non renseigné')}</span>
+                            </div>
+                            <div class="sho-customer-line">
+                              ${icon('map-pin')}
+                              <span>${esc(locationText)}</span>
+                            </div>
+                          </div>
+                        </div>
 
-                      <div class="shopify-order-items">
-                        ${icon('package')}
-                        <span>${esc(itemsSummary || '1× Article')}</span>
+                        <div class="sho-info-block sho-items-block">
+                          <div class="sho-block-label">${icon('package')}<span>Articles commandés</span></div>
+                          <ul class="sho-items-list">
+                            ${itemsList
+                              .map(
+                                (it) => `
+                                <li>
+                                  <span class="sho-item-qty">${Math.max(1, num(it.qty) || 1)}×</span>
+                                  <span class="sho-item-title">${esc(it.title || 'Article')}${it.variant ? ` <em>(${esc(it.variant)})</em>` : ''}</span>
+                                </li>
+                              `
+                              )
+                              .join('')}
+                          </ul>
+                          ${
+                            o.note
+                              ? `<div class="sho-note-pill">${icon('sticky-note')}<span>${esc(o.note)}</span></div>`
+                              : ''
+                          }
+                        </div>
                       </div>
-
-                      ${o.note ? `<div class="shopify-order-note">${icon('sticky-note')}<span>${esc(o.note)}</span></div>` : ''}
 
                       ${
                         alreadySent
-                          ? `<div class="shopify-antidup-banner">
+                          ? `<div class="sho-antidup-strip">
                               ${icon('shield-check')}
                               <span>
-                                <strong>Déjà transférée sur WhatsApp</strong>
-                                ${o.whatsappSentBy ? ` par <strong>${esc(o.whatsappSentBy)}</strong>` : ''}
-                                ${o.whatsappSentAt ? ` le ${formatDateTime(o.whatsappSentAt)}` : ''}
-                                ${num(o.whatsappSentCount) > 0 ? ` (${num(o.whatsappSentCount)}×)` : ''}
+                                Transférée sur WhatsApp${o.whatsappSentBy ? ` par <strong>${esc(o.whatsappSentBy)}</strong>` : ''}${o.whatsappSentAt ? ` · ${formatShortDate(o.whatsappSentAt)}` : ''}
                               </span>
+                              <span class="sho-sent-count">${Math.max(1, num(o.whatsappSentCount))}×</span>
                             </div>`
                           : ''
                       }
 
-                      <div class="shopify-order-actions">
+                      <footer class="sho-card-footer">
                         <button
-                          class="btn ${alreadySent ? 'btn-wa-sent' : 'btn-wa-primary'}"
+                          class="btn sho-wa-cta ${alreadySent ? 'is-sent' : 'is-primary'}"
                           data-wa-transfer="${o.id}"
                         >
                           ${icon(alreadySent ? 'shield-alert' : 'send')}
-                          <span>${alreadySent ? `Déjà transférée (×${Math.max(1, num(o.whatsappSentCount))}) — Renvoyer` : 'Transférer sur WhatsApp'}</span>
+                          <span>${alreadySent ? `Déjà transférée (${Math.max(1, num(o.whatsappSentCount))}×) · Renvoyer` : 'Transférer sur WhatsApp'}</span>
                         </button>
 
-                        <div class="shopify-order-subactions">
+                        <div class="sho-footer-tools">
                           ${
                             cleanWhatsAppPhone(o.customerPhone)
-                              ? `<button class="btn btn-secondary btn-sm" data-wa-client="${o.id}" title="Ouvrir WhatsApp avec le client">
+                              ? `<button class="sho-tool-btn" data-wa-client="${o.id}" title="Contacter le client sur WhatsApp">
                                   ${icon('message-circle')}<span>Client</span>
                                 </button>`
                               : ''
                           }
-                          <button class="btn btn-secondary btn-sm" data-copy-msg="${o.id}" title="Copier le message WhatsApp">
+                          <button class="sho-tool-btn" data-copy-msg="${o.id}" title="Copier le message WhatsApp">
                             ${icon('copy')}<span>Copier</span>
                           </button>
-                          <select class="select select-sm" data-status-order="${o.id}" aria-label="Changer le statut">
+                          <select class="select sho-status-select" data-status-order="${o.id}" aria-label="Changer le statut">
                             <option value="pending" ${o.whatsappStatus === 'pending' ? 'selected' : ''}>À transférer</option>
                             <option value="sent" ${o.whatsappStatus === 'sent' ? 'selected' : ''}>Transférée WA</option>
                             <option value="confirmed" ${o.whatsappStatus === 'confirmed' ? 'selected' : ''}>Confirmée</option>
                             <option value="cancelled" ${o.whatsappStatus === 'cancelled' ? 'selected' : ''}>Annulée</option>
                           </select>
-                          <button class="icon-btn" data-del-order="${o.id}" title="Supprimer la commande" aria-label="Supprimer">
+                          <button class="sho-tool-icon danger" data-del-order="${o.id}" title="Supprimer la commande" aria-label="Supprimer">
                             ${icon('trash-2')}
                           </button>
                         </div>
-                      </div>
+                      </footer>
                     </article>
                   `;
                 })
                 .join('')}
             </div>`
-          : emptyState({
-              iconName: 'shopping-cart',
-              title: shopifyStores.length ? 'Aucune commande Shopify trouvée' : 'Aucune boutique Shopify connectée',
-              subtitle: shopifyStores.length
-                ? 'Les nouvelles commandes apparaîtront ici automatiquement dès qu’un client commande sur Shopify. Vous pouvez aussi tester avec le bouton « Simuler / Ajouter ».'
-                : 'Connectez votre première boutique Shopify pour recevoir automatiquement vos commandes et les transférer sur WhatsApp en 1 clic.',
-            })
+          : `<div class="sho-empty-wrap">
+              ${emptyState({
+                iconName: 'shopping-cart',
+                title: shopifyStores.length ? 'Aucune commande dans ce filtre' : 'Aucune boutique Shopify connectée',
+                subtitle: shopifyStores.length
+                  ? 'Les nouvelles commandes Shopify apparaîtront ici automatiquement en temps réel. Vous pouvez aussi tester avec le bouton « Simuler ».'
+                  : 'Connectez votre première boutique Shopify pour recevoir automatiquement vos commandes et les transférer sur WhatsApp en 1 clic.',
+              })}
+            </div>`
       }
     </div>
   `;
 
-  // Recherche & filtres
+  // Filtres pills
+  body.querySelectorAll('[data-filter-status]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.shopifyStatusFilter = btn.dataset.filterStatus;
+      notify();
+    });
+  });
+
+  // Recherche & filtre boutique
   body.querySelector('#shopify-search')?.addEventListener('input', (e) => {
     ui.shopifySearch = e.target.value;
     renderShopifyOrdersTab(body, getState(), getState().shopifyStores || [], getState().shopifyOrders || []);
@@ -303,34 +395,6 @@ function renderShopifyOrdersTab(body, st, shopifyStores, allOrders) {
   body.querySelector('#shopify-filter-store')?.addEventListener('change', (e) => {
     ui.shopifyStoreFilter = e.target.value;
     notify();
-  });
-  body.querySelector('#shopify-filter-status')?.addEventListener('change', (e) => {
-    ui.shopifyStatusFilter = e.target.value;
-    notify();
-  });
-
-  // Bouton actualiser depuis Supabase
-  body.querySelector('#btn-refresh-shopify')?.addEventListener('click', async () => {
-    if (!ui.authUser?.id) return;
-    try {
-      const fresh = await loadWorkspaceFromCloud(ui.authUser.id);
-      if (fresh) {
-        hydrateFromCloud(fresh);
-        showToast('Commandes Shopify synchronisées', 'success');
-      }
-    } catch (err) {
-      showToast(`Erreur actualisation : ${err.message}`, 'error');
-    }
-  });
-
-  // Connecter boutique Shopify
-  body.querySelector('#btn-quick-connect-shop')?.addEventListener('click', () => {
-    openShopifyStoreModal();
-  });
-
-  // Simuler / ajouter commande manuellement
-  body.querySelector('#btn-test-shopify-order')?.addEventListener('click', () => {
-    openSimulateOrderModal(shopifyStores);
   });
 
   // Transfert WhatsApp 1 clic avec protection ANTI-DOUBLON
@@ -344,10 +408,11 @@ function renderShopifyOrdersTab(body, st, shopifyStores, allOrders) {
       const targetPhone = shop?.whatsappPhone || '';
       const url = buildWhatsAppUrl(targetPhone, message);
 
-      const alreadySent = num(order.whatsappSentCount) > 0 || order.whatsappStatus === 'sent' || order.whatsappStatus === 'confirmed';
+      const alreadySent =
+        num(order.whatsappSentCount) > 0 || order.whatsappStatus === 'sent' || order.whatsappStatus === 'confirmed';
       if (alreadySent) {
         const who = order.whatsappSentBy ? `par ${order.whatsappSentBy}` : 'par un membre de l’équipe';
-        const when = order.whatsappSentAt ? `le ${formatDateTime(order.whatsappSentAt)}` : '';
+        const when = order.whatsappSentAt ? `le ${formatShortDate(order.whatsappSentAt)}` : '';
         confirmDialog({
           title: '⚠️ Protection Anti-Doublon WhatsApp',
           message: `La commande ${order.orderNumber} (${order.customerName}) a DÉJÀ été transférée sur WhatsApp ${who} ${when} (${Math.max(1, num(order.whatsappSentCount))} fois). Voulez-vous vraiment la renvoyer ?`,
@@ -419,67 +484,83 @@ function renderShopifyOrdersTab(body, st, shopifyStores, allOrders) {
 // ============================================================================
 function renderShopifyStoresTab(body, st, shopifyStores) {
   body.innerHTML = `
-    <div class="bento-card" style="margin-bottom:18px">
-      <div class="toolbar" style="margin-bottom:16px">
+    <div class="sho-panel" style="margin-bottom:18px">
+      <div class="sho-panel-head">
         <div>
-          <h3 class="bento-title">Boutiques Shopify connectées (${shopifyStores.length})</h3>
-          <p class="bento-sub">Ajoutez autant de boutiques Shopify que nécessaire — chacune dispose de sa propre URL Webhook sécurisée</p>
+          <h3 class="bento-title">Boutiques Shopify connectées</h3>
+          <p class="bento-sub">Chaque boutique dispose de son propre webhook sécurisé et de son modèle WhatsApp</p>
         </div>
-        <div class="toolbar-actions">
-          <button class="btn btn-primary" id="btn-add-shopify-store">
-            ${icon('plus')}<span>Connecter une boutique Shopify</span>
-          </button>
-        </div>
+        <button class="btn btn-primary btn-sm" id="btn-add-shopify-store">
+          ${icon('plus')}<span>Nouvelle boutique</span>
+        </button>
       </div>
 
       ${
         shopifyStores.length
-          ? `<div class="shopify-stores-grid">
+          ? `<div class="sho-stores-grid">
               ${shopifyStores
                 .map((s) => {
                   const webhookUrl = getWebhookUrl(s);
                   const orderCount = (st.shopifyOrders || []).filter((o) => o.shopifyStoreId === s.id).length;
                   const linkedQmStore = (st.stores || []).find((q) => q.id === s.storeId);
+                  const isActive = s.active !== false;
                   return `
-                    <div class="shopify-store-card">
-                      <div class="shopify-store-top">
-                        <div>
-                          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                            <strong style="font-size:15px">${esc(s.name)}</strong>
-                            <span class="badge ${s.active !== false ? 'success' : 'neutral'}">${s.active !== false ? 'Webhook actif' : 'En pause'}</span>
+                    <div class="sho-store-card">
+                      <div class="sho-store-head">
+                        <div class="sho-store-brand">
+                          <div class="sho-store-icon">${icon('store')}</div>
+                          <div style="min-width:0">
+                            <div class="sho-store-title-row">
+                              <strong>${esc(s.name)}</strong>
+                              <span class="sho-status-chip tone-${isActive ? 'success' : 'neutral'}">
+                                <span class="sho-dot tone-${isActive ? 'success' : 'neutral'}"></span>
+                                ${isActive ? 'Actif' : 'En pause'}
+                              </span>
+                            </div>
+                            <div class="sho-store-domain">${esc(s.shopDomain)}</div>
                           </div>
-                          <div style="font-size:12.5px;color:var(--text-muted);margin-top:3px">${esc(s.shopDomain)}</div>
                         </div>
-                        <div class="table-actions">
-                          <button class="icon-btn" data-toggle-shop="${s.id}" title="${s.active !== false ? 'Mettre en pause' : 'Activer'}">
-                            ${icon(s.active !== false ? 'pause' : 'play')}
+                        <div class="sho-store-btns">
+                          <button class="sho-tool-icon" data-toggle-shop="${s.id}" title="${isActive ? 'Mettre en pause' : 'Activer'}">
+                            ${icon(isActive ? 'pause' : 'play')}
                           </button>
-                          <button class="icon-btn" data-edit-shop="${s.id}" title="Modifier">${icon('pencil')}</button>
-                          <button class="icon-btn" data-del-shop="${s.id}" title="Supprimer">${icon('trash-2')}</button>
+                          <button class="sho-tool-icon" data-edit-shop="${s.id}" title="Modifier">${icon('pencil')}</button>
+                          <button class="sho-tool-icon danger" data-del-shop="${s.id}" title="Supprimer">${icon('trash-2')}</button>
                         </div>
                       </div>
 
-                      <div class="shopify-store-meta">
-                        <span>${icon('shopping-cart')}${orderCount} commande(s)</span>
-                        <span>${icon('message-circle')}${s.whatsappPhone ? `Destinataire : ${esc(s.whatsappPhone)}` : 'Destinataire : Choix libre WhatsApp (groupe / contact)'}</span>
-                        ${linkedQmStore ? `<span>${icon('store')}Liée à ${esc(linkedQmStore.name)}</span>` : ''}
-                        <span>${icon('shield')}${s.webhookSecret ? 'Signature HMAC vérifiée' : 'Sécurisée par Token unique'}</span>
+                      <div class="sho-store-specs">
+                        <div class="sho-spec">
+                          <span class="sho-spec-k">Commandes</span>
+                          <span class="sho-spec-v">${orderCount} reçue(s)</span>
+                        </div>
+                        <div class="sho-spec">
+                          <span class="sho-spec-k">Destinataire WA</span>
+                          <span class="sho-spec-v">${s.whatsappPhone ? esc(s.whatsappPhone) : 'Choix libre'}</span>
+                        </div>
+                        <div class="sho-spec">
+                          <span class="sho-spec-k">Boutique QM</span>
+                          <span class="sho-spec-v">${linkedQmStore ? esc(linkedQmStore.name) : 'Non liée'}</span>
+                        </div>
+                        <div class="sho-spec">
+                          <span class="sho-spec-k">Sécurité</span>
+                          <span class="sho-spec-v">${s.webhookSecret ? 'HMAC + Token' : 'Token unique'}</span>
+                        </div>
                       </div>
 
-                      <div class="webhook-url-box">
-                        <label style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text-muted);letter-spacing:0.04em">
-                          URL Webhook Shopify (Événement : Création de commande)
-                        </label>
-                        <div class="webhook-url-row">
-                          <code class="webhook-url-code">${esc(webhookUrl)}</code>
-                          <div style="display:flex;gap:6px;flex-shrink:0">
-                            <button class="btn btn-secondary btn-sm" data-copy-webhook="${s.id}">
-                              ${icon('copy')}<span>Copier</span>
-                            </button>
-                            <button class="btn btn-secondary btn-sm" data-test-webhook="${s.id}" title="Envoyer une commande test réelle vers le serveur Vercel">
-                              ${icon('zap')}<span>Tester</span>
-                            </button>
-                          </div>
+                      <div class="sho-webhook-box">
+                        <div class="sho-webhook-label">
+                          ${icon('link-2')}
+                          <span>URL Webhook · Création de commande (JSON)</span>
+                        </div>
+                        <code class="sho-webhook-code">${esc(webhookUrl)}</code>
+                        <div class="sho-webhook-actions">
+                          <button class="sho-tool-btn" data-copy-webhook="${s.id}">
+                            ${icon('copy')}<span>Copier l’URL</span>
+                          </button>
+                          <button class="sho-tool-btn accent" data-test-webhook="${s.id}" title="Envoyer une commande test réelle vers Vercel">
+                            ${icon('zap')}<span>Tester en direct</span>
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -487,37 +568,43 @@ function renderShopifyStoresTab(body, st, shopifyStores) {
                 })
                 .join('')}
             </div>`
-          : emptyState({
-              iconName: 'link',
-              title: 'Aucune boutique Shopify configurée',
-              subtitle: 'Cliquez sur « Connecter une boutique Shopify » pour générer votre URL Webhook en 10 secondes.',
-            })
+          : `<div class="sho-empty-wrap">
+              ${emptyState({
+                iconName: 'link',
+                title: 'Aucune boutique Shopify configurée',
+                subtitle: 'Cliquez sur « Nouvelle boutique » pour générer votre URL Webhook en 10 secondes.',
+              })}
+            </div>`
       }
     </div>
 
-    <div class="bento-card">
-      <h3 class="bento-title" style="margin-bottom:8px">Guide de connexion Shopify (3 étapes)</h3>
-      <p class="bento-sub" style="margin-bottom:14px">Répétez ces 3 étapes pour chacune de vos boutiques Shopify :</p>
-      <div class="shopify-guide-steps">
-        <div class="shopify-guide-step">
-          <div class="step-num">1</div>
+    <div class="sho-panel">
+      <div class="sho-panel-head" style="margin-bottom:14px">
+        <div>
+          <h3 class="bento-title">Connexion Shopify en 3 étapes</h3>
+          <p class="bento-sub">À répéter une seule fois par boutique Shopify</p>
+        </div>
+      </div>
+      <div class="sho-guide-grid">
+        <div class="sho-guide-card">
+          <div class="sho-step-badge">1</div>
           <div>
-            <strong>Ajoutez la boutique ci-dessus</strong>
-            <p>Renseignez son domaine <code>.myshopify.com</code> et copiez l’URL Webhook générée.</p>
+            <strong>Ajoutez votre boutique</strong>
+            <p>Renseignez le domaine <code>.myshopify.com</code> et copiez l’URL Webhook générée.</p>
           </div>
         </div>
-        <div class="shopify-guide-step">
-          <div class="step-num">2</div>
+        <div class="sho-guide-card">
+          <div class="sho-step-badge">2</div>
           <div>
-            <strong>Collez l’URL dans Shopify Admin</strong>
-            <p>Dans Shopify : <em>Paramètres → Notifications → Webhooks → Créer un webhook</em>. Choisissez <strong>Création de commande</strong>, format <strong>JSON</strong>, et collez l’URL.</p>
+            <strong>Créez le webhook dans Shopify</strong>
+            <p><em>Paramètres → Notifications → Webhooks → Créer un webhook</em> : <strong>Création de commande</strong>, format <strong>JSON</strong>.</p>
           </div>
         </div>
-        <div class="shopify-guide-step">
-          <div class="step-num">3</div>
+        <div class="sho-guide-card">
+          <div class="sho-step-badge">3</div>
           <div>
-            <strong>Copiez la clé de signature (optionnel mais recommandé)</strong>
-            <p>Récupérez la clé affichée en bas de la page Webhooks Shopify et collez-la dans « Secret Webhook » pour activer la vérification HMAC-SHA256.</p>
+            <strong>Testez en 1 clic</strong>
+            <p>Cliquez sur <strong>Tester en direct</strong> ci-dessus pour vérifier la réception instantanée dans votre file.</p>
           </div>
         </div>
       </div>
@@ -544,7 +631,6 @@ function renderShopifyStoresTab(body, st, shopifyStores) {
           showToast('Connectez-vous à votre compte Cloud Supabase avant de tester le webhook.', 'error');
           return;
         }
-        // Garantit que la boutique est bien enregistrée dans Supabase (table shopify_stores) avant le test
         const syncRes = await upsertShopifyStoreToCloud(ui.authUser.id, shop);
         if (!syncRes.ok) {
           showToast(`Erreur Supabase (shopify_stores) : ${syncRes.error}`, 'error');

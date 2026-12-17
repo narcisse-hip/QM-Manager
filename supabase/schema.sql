@@ -268,10 +268,10 @@ create index if not exists idx_audit_user_ts on public.audit_logs(user_id, times
 create index if not exists idx_shopify_orders_user_date on public.shopify_orders(user_id, order_date desc);
 create index if not exists idx_shopify_stores_token on public.shopify_stores(webhook_token);
 
--- Privilèges PostgreSQL pour les utilisateurs connectés (indispensable avec RLS)
-grant usage on schema public to authenticated;
-grant select, insert, update, delete on all tables in schema public to authenticated;
-alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+-- Privilèges PostgreSQL pour les utilisateurs connectés et le webhook serveur (service_role)
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated, service_role;
 
 -- Activer Supabase Realtime sur shopify_orders (réception instantanée dans QM Manager)
 do $$
