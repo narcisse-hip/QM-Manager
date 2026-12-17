@@ -1057,17 +1057,66 @@ textarea:focus-visible {
    BREAKPOINT 3 : Smartphones (<= 767px) — Tableaux en Cartes + Tactile
    ========================================================================== */
 @media (max-width: 767px) {
+  /* Échelle typographique mobile confortable (lisibilité smartphone sans débordement) */
+  body {
+    font-size: 15.5px;
+    line-height: 1.55;
+  }
+  .topbar-title {
+    font-size: 17.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bento-title,
+  .card-title,
+  .modal-title {
+    font-size: 17.5px;
+    line-height: 1.3;
+  }
+  .bento-sub,
+  .card-sub,
+  .kpi-sub {
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  .kpi-label {
+    font-size: 13.5px;
+  }
+  .field label {
+    font-size: 14px;
+  }
+  .badge {
+    font-size: 12.5px;
+    padding: 4px 10px;
+  }
+  .nav-group-label {
+    font-size: 12px;
+  }
+  .nav-item {
+    font-size: 15.5px;
+    padding: 12px 16px;
+  }
+  .nav-quick-expense,
+  .sidebar-foot-btn {
+    font-size: 14.5px;
+    padding: 11px 14px;
+  }
+  .bottom-nav-item {
+    font-size: 11.5px;
+  }
+
   /* Cibles tactiles WCAG >= 44px et anti-zoom iOS (16px sur inputs) */
-  .btn { min-height: 42px; padding: 9px 15px; }
-  .btn-sm { min-height: 36px; padding: 7px 12px; }
-  .btn-icon, .circle-btn { min-width: 40px; min-height: 40px; }
+  .btn { min-height: 46px; padding: 10px 16px; font-size: 15px; }
+  .btn-sm { min-height: 40px; padding: 8px 13px; font-size: 14px; }
+  .btn-icon, .circle-btn { min-width: 42px; min-height: 42px; }
   .input, .select, .textarea {
-    min-height: 44px;
+    min-height: 46px;
     font-size: 16px;
   }
   .select-compact {
-    min-height: 40px;
-    font-size: 14px;
+    min-height: 42px;
+    font-size: 15px;
   }
 
   /* Onglets défilables horizontalement sans retour à la ligne désordonné */
@@ -1082,7 +1131,8 @@ textarea:focus-visible {
   .tab-btn {
     white-space: nowrap;
     flex-shrink: 0;
-    min-height: 36px;
+    min-height: 40px;
+    font-size: 14.5px;
   }
 
   /* Toolbars fluides */
@@ -1110,9 +1160,9 @@ textarea:focus-visible {
   .card-header { padding: 14px 16px; }
   .bento-head { flex-wrap: wrap; gap: 10px; }
   .bento-head > .btn { width: 100%; }
-  .kpi-card { padding: 15px 16px; }
-  .kpi-pill-card { padding: 14px 16px; }
-  .kpi-value { font-size: clamp(17px, 4.8vw, 20px); }
+  .kpi-card { padding: 16px 18px; }
+  .kpi-pill-card { padding: 15px 16px; }
+  .kpi-value { font-size: clamp(21px, 5.8vw, 25px); }
   .chart-box { height: 215px; }
   .chart-box-sm { height: 155px; }
 
@@ -1124,9 +1174,13 @@ textarea:focus-visible {
   .list-row-left {
     flex: 1 1 200px;
   }
-  .list-row-title,
+  .list-row-title {
+    white-space: normal;
+    font-size: 15.5px;
+  }
   .list-row-sub {
     white-space: normal;
+    font-size: 13.5px;
   }
 
   /* TRANSFORMATION DES TABLEAUX EN CARTES VERTICALES SUR MOBILE */
@@ -1150,7 +1204,7 @@ textarea:focus-visible {
     background: var(--bg-surface);
     border: 1px solid var(--border);
     border-radius: 16px;
-    padding: 12px 14px;
+    padding: 14px 16px;
     box-shadow: var(--shadow-xs);
   }
   html.dark .table.table-cards tbody tr {
@@ -1164,10 +1218,10 @@ textarea:focus-visible {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 7px 0;
+    padding: 8px 0;
     border-bottom: 1px dashed var(--border);
     text-align: right !important;
-    font-size: 13px;
+    font-size: 14.5px;
     min-width: 0;
     max-width: none !important;
     white-space: normal !important;
@@ -1178,7 +1232,7 @@ textarea:focus-visible {
   }
   .table.table-cards tbody td::before {
     content: attr(data-label);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -2128,10 +2182,16 @@ html.dark .sho-store-card {
     gap: 10px;
   }
   .sho-stat-card {
-    padding: 13px 14px;
+    padding: 14px 15px;
+  }
+  .sho-stat-label {
+    font-size: 13.5px;
   }
   .sho-stat-value {
-    font-size: 22px;
+    font-size: 26px;
+  }
+  .sho-stat-hint {
+    font-size: 12.5px;
   }
   .sho-subnav-bar {
     flex-direction: column;
@@ -2143,8 +2203,8 @@ html.dark .sho-store-card {
   .sho-seg-btn {
     flex: 1;
     justify-content: center;
-    padding: 9px 10px;
-    font-size: 12.5px;
+    padding: 10px 10px;
+    font-size: 14px;
   }
   .sho-subnav-actions {
     width: 100%;
@@ -2159,8 +2219,12 @@ html.dark .sho-store-card {
   .sho-subnav-actions .btn {
     justify-content: center;
   }
+  .sho-connect-btn {
+    min-height: 48px;
+    font-size: 15.5px;
+  }
   .sho-panel {
-    padding: 14px;
+    padding: 15px;
   }
   .sho-toolbar-row {
     flex-direction: column;
@@ -2187,6 +2251,13 @@ html.dark .sho-store-card {
     flex-direction: column;
     gap: 8px;
   }
+  .sho-order-badge {
+    font-size: 15.5px;
+  }
+  .sho-shop-chip,
+  .sho-status-chip {
+    font-size: 13px;
+  }
   .sho-card-head-right {
     text-align: left;
     display: flex;
@@ -2194,9 +2265,30 @@ html.dark .sho-store-card {
     justify-content: space-between;
     width: 100%;
   }
+  .sho-price {
+    font-size: 20px;
+  }
+  .sho-date {
+    font-size: 13px;
+  }
   .sho-card-body {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
+  }
+  .sho-customer-name {
+    font-size: 16px;
+  }
+  .sho-customer-line,
+  .sho-items-list li,
+  .sho-note-pill,
+  .sho-antidup-strip {
+    font-size: 14.5px;
+  }
+  .sho-block-label {
+    font-size: 12px;
+  }
+  .sho-item-qty {
+    font-size: 13px;
   }
   .sho-card-footer {
     flex-direction: column;
@@ -2205,7 +2297,8 @@ html.dark .sho-store-card {
   .sho-wa-cta {
     width: 100%;
     justify-content: center;
-    height: 44px;
+    height: 48px;
+    font-size: 15px;
   }
   .sho-footer-tools {
     width: 100%;
@@ -2213,10 +2306,18 @@ html.dark .sho-store-card {
   .sho-footer-tools .sho-tool-btn {
     flex: 1 1 calc(50% - 4px);
     justify-content: center;
+    height: 42px;
+    font-size: 14px;
   }
   .sho-footer-tools .sho-status-select {
     flex: 1 1 150px;
     min-width: 0;
+    height: 42px;
+    font-size: 14px;
+  }
+  .sho-tool-icon {
+    width: 42px;
+    height: 42px;
   }
   .sho-stores-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -2227,6 +2328,18 @@ html.dark .sho-store-card {
   .sho-store-btns {
     width: 100%;
     justify-content: flex-end;
+  }
+  .sho-store-domain,
+  .sho-spec-v,
+  .sho-guide-card p {
+    font-size: 14px;
+  }
+  .sho-spec-k,
+  .sho-webhook-label {
+    font-size: 11.5px;
+  }
+  .sho-webhook-code {
+    font-size: 12.5px;
   }
 }
 
