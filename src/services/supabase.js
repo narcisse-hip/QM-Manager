@@ -674,6 +674,28 @@ export async function syncWorkspaceToCloud(userId, st) {
   ]);
 }
 
+export async function upsertShopifyStoreToCloud(userId, s) {
+  const sb = getSupabaseClient();
+  if (!sb || !userId || !s) return { ok: false, error: 'Non connecté à Supabase' };
+  const { error } = await sb.from('shopify_stores').upsert(
+    {
+      id: s.id,
+      user_id: userId,
+      store_id: s.storeId || '',
+      name: s.name,
+      shop_domain: s.shopDomain,
+      webhook_secret: s.webhookSecret || '',
+      webhook_token: s.webhookToken || '',
+      whatsapp_phone: s.whatsappPhone || '',
+      message_template: s.messageTemplate || '',
+      active: s.active !== false,
+    },
+    { onConflict: 'id' }
+  );
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
 export async function deleteShopifyOrderFromCloud(userId, orderId) {
   const sb = getSupabaseClient();
   if (!sb || !userId || !orderId) return;

@@ -15,7 +15,11 @@ import {
   toggleShopifyStoreActive,
   updateShopifyOrderStatus,
 } from '../services/operations.js';
-import { fetchShopifyOrdersFromCloud, loadWorkspaceFromCloud } from '../services/supabase.js';
+import {
+  fetchShopifyOrdersFromCloud,
+  loadWorkspaceFromCloud,
+  upsertShopifyStoreToCloud,
+} from '../services/supabase.js';
 import { hydrateFromCloud, mergeIncomingShopifyOrders } from '../core/store.js';
 
 function formatDateTime(iso) {
@@ -536,6 +540,16 @@ function renderShopifyStoresTab(body, st, shopifyStores) {
       btn.disabled = true;
       const testNum = Math.floor(1000 + Math.random() * 8999);
       try {
+        if (!ui.authUser?.id) {
+          showToast('Connectez-vous à votre compte Cloud Supabase avant de tester le webhook.', 'error');
+          return;
+        }
+        // Garantit que la boutique est bien enregistrée dans Supabase (table shopify_stores) avant le test
+        const syncRes = await upsertShopifyStoreToCloud(ui.authUser.id, shop);
+        if (!syncRes.ok) {
+          showToast(`Erreur Supabase (shopify_stores) : ${syncRes.error}`, 'error');
+          return;
+        }
         const res = await fetch(`${getWebhookUrl(shop)}&test=1`, {
           method: 'POST',
           headers: {

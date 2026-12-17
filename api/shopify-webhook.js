@@ -165,8 +165,17 @@ export default async function handler(req, res) {
   if (shopId) query = query.eq('id', shopId);
   const { data: store, error: storeErr } = await query.maybeSingle();
 
-  if (storeErr || !store) {
-    return res.status(404).json({ error: 'Boutique Shopify introuvable ou token invalide.' });
+  if (storeErr) {
+    return res.status(500).json({
+      error: `Erreur Supabase (shopify_stores) : ${storeErr.message}`,
+      code: storeErr.code || '',
+    });
+  }
+
+  if (!store) {
+    return res.status(404).json({
+      error: 'Boutique Shopify introuvable dans Supabase (token ou shop_id absent de shopify_stores).',
+    });
   }
 
   if (store.active === false) {
