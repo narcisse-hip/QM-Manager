@@ -115,7 +115,8 @@ export function mountShell() {
     setTheme(ui.theme === 'dark' ? 'light' : 'dark');
   });
   document.getElementById('notif-bell-btn')?.addEventListener('click', () => {
-    ui.view = 'stock';
+    const pendingShopify = (getState().shopifyOrders || []).filter((o) => o.whatsappStatus === 'pending').length;
+    ui.view = pendingShopify > 0 ? 'shopify' : 'stock';
     notify();
   });
 
@@ -244,7 +245,7 @@ export function renderShellChrome() {
   document.getElementById('page-title').textContent =
     ui.view === 'dashboard' ? "Vue d'ensemble" : activeMod ? activeMod.label : APP_NAME;
 
-  const alertsTotal = m.lowStockCount + m.pendingCount;
+  const alertsTotal = m.lowStockCount + m.pendingCount + pendingShopify;
   const notifEl = document.getElementById('notif-count');
   if (notifEl) {
     notifEl.textContent = String(alertsTotal);

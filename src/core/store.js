@@ -160,6 +160,27 @@ export function hydrateFromCloud(cloudState) {
   notify();
 }
 
+/** Fusionne les commandes Shopify entrantes depuis Supabase et retourne les nouvelles commandes détectées */
+export function mergeIncomingShopifyOrders(remoteOrders) {
+  if (!Array.isArray(remoteOrders)) return [];
+  const current = Array.isArray(state.shopifyOrders) ? state.shopifyOrders : [];
+  const existingIds = new Set(current.map((o) => o.id));
+  const newlyArrived = remoteOrders.filter((o) => !existingIds.has(o.id));
+  const changed =
+    newlyArrived.length > 0 ||
+    remoteOrders.length !== current.length ||
+    remoteOrders.some((ro) => {
+      const loc = current.find((c) => c.id === ro.id);
+      return loc && (loc.whatsappStatus !== ro.whatsappStatus || loc.whatsappSentCount !== ro.whatsappSentCount);
+    });
+  if (changed) {
+    state.shopifyOrders = remoteOrders;
+    persist(false);
+    notify();
+  }
+  return newlyArrived;
+}
+
 /** Exécute une mutation atomique avec journalisation d'audit et sauvegarde */
 export function commit(moduleName, action, detail, mutateFn) {
   const snapshot = clone(state);

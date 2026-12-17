@@ -15,8 +15,8 @@ import {
   toggleShopifyStoreActive,
   updateShopifyOrderStatus,
 } from '../services/operations.js';
-import { loadWorkspaceFromCloud } from '../services/supabase.js';
-import { hydrateFromCloud } from '../core/store.js';
+import { fetchShopifyOrdersFromCloud, loadWorkspaceFromCloud } from '../services/supabase.js';
+import { hydrateFromCloud, mergeIncomingShopifyOrders } from '../core/store.js';
 
 function formatDateTime(iso) {
   if (!iso) return '—';
@@ -468,9 +468,14 @@ function renderShopifyStoresTab(body, st, shopifyStores) {
                         </label>
                         <div class="webhook-url-row">
                           <code class="webhook-url-code">${esc(webhookUrl)}</code>
-                          <button class="btn btn-secondary btn-sm" data-copy-webhook="${s.id}">
-                            ${icon('copy')}<span>Copier</span>
-                          </button>
+                          <div style="display:flex;gap:6px;flex-shrink:0">
+                            <button class="btn btn-secondary btn-sm" data-copy-webhook="${s.id}">
+                              ${icon('copy')}<span>Copier</span>
+                            </button>
+                            <button class="btn btn-secondary btn-sm" data-test-webhook="${s.id}" title="Envoyer une commande test réelle vers le serveur Vercel">
+                              ${icon('zap')}<span>Tester</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -521,6 +526,55 @@ function renderShopifyStoresTab(body, st, shopifyStores) {
     btn.addEventListener('click', () => {
       const shop = (getState().shopifyStores || []).find((s) => s.id === btn.dataset.copyWebhook);
       if (shop) copyText(getWebhookUrl(shop), 'URL Webhook copiée');
+    });
+  });
+
+  body.querySelectorAll('[data-test-webhook]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const shop = (getState().shopifyStores || []).find((s) => s.id === btn.dataset.testWebhook);
+      if (!shop) return;
+      btn.disabled = true;
+      const testNum = Math.floor(1000 + Math.random() * 8999);
+      try {
+        const res = await fetch(`${getWebhookUrl(shop)}&test=1`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Shopify-Shop-Domain': shop.shopDomain,
+          },
+          body: JSON.stringify({
+            id: Date.now(),
+            name: `#TEST-${testNum}`,
+            total_price: '15000',
+            currency: 'XOF',
+            financial_status: 'pending',
+            note: 'Test de connexion Webhook depuis QM Manager',
+            shipping_address: {
+              name: 'Client Test Webhook',
+              phone: '+228 90 00 00 00',
+              address1: 'Boulevard du 13 Janvier',
+              city: 'Lomé',
+            },
+            line_items: [{ title: 'Produit Test Shopify', quantity: 1, price: '15000' }],
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast(`Webhook HTTP ${res.status} : ${data.error || 'Erreur serveur'}`, 'error');
+        } else {
+          showToast(`Webhook OK ! Commande ${data.order_number || `#TEST-${testNum}`} reçue !`, 'success');
+          if (ui.authUser?.id) {
+            const remote = await fetchShopifyOrdersFromCloud(ui.authUser.id);
+            if (remote) mergeIncomingShopifyOrders(remote);
+          }
+          ui.subTab.shopify = 'orders';
+          notify();
+        }
+      } catch (err) {
+        showToast(`Échec test webhook : ${err.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+      }
     });
   });
 

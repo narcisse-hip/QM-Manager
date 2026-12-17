@@ -684,6 +684,41 @@ export async function deleteShopifyOrderFromCloud(userId, orderId) {
   }
 }
 
+export async function fetchShopifyOrdersFromCloud(userId) {
+  const sb = getSupabaseClient();
+  if (!sb || !userId) return null;
+  const { data, error } = await sb
+    .from('shopify_orders')
+    .select('*')
+    .eq('user_id', userId)
+    .order('order_date', { ascending: false })
+    .limit(500);
+  if (error || !Array.isArray(data)) return null;
+  return data.map((r) => ({
+    id: r.id,
+    shopifyStoreId: r.shopify_store_id || '',
+    storeId: r.store_id || '',
+    shopDomain: r.shop_domain || '',
+    shopifyOrderId: r.shopify_order_id,
+    orderNumber: r.order_number,
+    customerName: r.customer_name || '',
+    customerPhone: r.customer_phone || '',
+    customerEmail: r.customer_email || '',
+    shippingAddress: r.shipping_address || '',
+    shippingCity: r.shipping_city || '',
+    items: Array.isArray(r.items) ? r.items : [],
+    totalPrice: num(r.total_price),
+    currency: r.currency || 'XOF',
+    financialStatus: r.financial_status || 'pending',
+    note: r.note || '',
+    orderDate: r.order_date || r.created_at,
+    whatsappStatus: r.whatsapp_status || 'pending',
+    whatsappSentAt: r.whatsapp_sent_at || null,
+    whatsappSentBy: r.whatsapp_sent_by || '',
+    whatsappSentCount: num(r.whatsapp_sent_count),
+  }));
+}
+
 // ============================================================================
 // TEMPS RÉEL (SUPABASE REALTIME)
 // ============================================================================

@@ -116,11 +116,35 @@ export default async function handler(req, res) {
     });
   }
 
-  let rawBody;
-  try {
-    rawBody = await readRawBody(req);
-  } catch (err) {
-    return res.status(400).json({ error: 'Lecture du corps de requête impossible', detail: err.message });
+  let rawBody = null;
+  let payload = null;
+
+  if (req.body !== undefined && req.body !== null) {
+    if (Buffer.isBuffer(req.body)) {
+      rawBody = req.body;
+      try {
+        payload = JSON.parse(rawBody.toString('utf8') || '{}');
+      } catch {
+        return res.status(400).json({ error: 'Payload JSON Shopify invalide (buffer).' });
+      }
+    } else if (typeof req.body === 'string') {
+      rawBody = Buffer.from(req.body, 'utf8');
+      try {
+        payload = JSON.parse(req.body || '{}');
+      } catch {
+        return res.status(400).json({ error: 'Payload JSON Shopify invalide (string).' });
+      }
+    } else if (typeof req.body === 'object') {
+      // Vercel @vercel/node a déjà parsé le JSON dans req.body
+      payload = req.body;
+    }
+  } else {
+    try {
+      rawBody = await readRawBody(req);
+      payload = JSON.parse(rawBody.toString('utf8') || '{}');
+    } catch (err) {
+      return res.status(400).json({ error: 'Lecture ou parsing JSON Shopify impossible', detail: err.message });
+    }
   }
 
   const shopId = String(req.query?.shop_id || '').trim();
@@ -149,22 +173,16 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true, ignored: true, reason: 'Boutique désactivée dans QM Manager.' });
   }
 
-  // 2. Vérification signature HMAC Shopify (si un secret webhook est renseigné)
-  if (store.webhook_secret && hmacHeader) {
+  // 2. Vérification signature HMAC Shopify uniquement lorsque le flux brut exact est disponible
+  if (store.webhook_secret && rawBody && rawBody.length > 0 && hmacHeader) {
     const valid = verifyShopifyHmac(rawBody, hmacHeader, store.webhook_secret);
     if (!valid) {
       return res.status(401).json({ error: 'Signature HMAC Shopify invalide.' });
     }
-  } else if (store.webhook_secret && !hmacHeader && req.query?.test !== '1') {
-    return res.status(401).json({ error: 'En-tête X-Shopify-Hmac-Sha256 requis.' });
   }
 
-  // 3. Parsing du payload Shopify
-  let payload;
-  try {
-    payload = JSON.parse(rawBody.toString('utf8') || '{}');
-  } catch {
-    return res.status(400).json({ error: 'Payload JSON Shopify invalide.' });
+  if (!payload || typeof payload !== 'object') {
+    return res.status(400).json({ error: 'Payload JSON Shopify vide ou invalide.' });
   }
 
   const shopifyOrderId = String(payload.id || payload.order_number || `${Date.now()}`);

@@ -1,6 +1,6 @@
 // Point d'entrée principal de QM Manager (avec Authentification & Synchronisation Supabase)
 import './styles/app.css';
-import { createEmptyState, hydrateFromCloud, subscribe, ui } from './core/store.js';
+import { createEmptyState, hydrateFromCloud, mergeIncomingShopifyOrders, subscribe, ui } from './core/store.js';
 import { renderAuthScreen } from './layout/authScreen.js';
 import { mountShell, renderShellChrome } from './layout/shell.js';
 import { refreshIcons, showToast } from './layout/ui.js';
@@ -15,6 +15,7 @@ import { renderStock } from './modules/stock.js';
 import { renderStores } from './modules/stores.js';
 import { renderTeam } from './modules/team.js';
 import {
+  fetchShopifyOrdersFromCloud,
   getCurrentSession,
   getSupabaseConfig,
   loadWorkspaceFromCloud,
@@ -38,6 +39,77 @@ const VIEWS = {
 };
 
 let shellMounted = false;
+let shopifyPollTimer = null;
+
+function playOrderChime() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(1320, ctx.currentTime + 0.14);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.36);
+  } catch {
+    // Ignore si le navigateur bloque l'audio avant interaction
+  }
+}
+
+function alertNewShopifyOrders(newOrders) {
+  if (!Array.isArray(newOrders) || newOrders.length === 0) return;
+  playOrderChime();
+  const first = newOrders[0];
+  const msg =
+    newOrders.length === 1
+      ? `Nouvelle commande Shopify ${first.orderNumber} — ${first.customerName}`
+      : `${newOrders.length} nouvelles commandes Shopify reçues !`;
+  showToast(msg, 'success');
+
+  if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+    try {
+      new Notification('QM Manager — Nouvelle commande Shopify', {
+        body: msg,
+        tag: `shopify-${first.id}`,
+      });
+    } catch {
+      // Ignore sur navigateurs mobiles sans support direct
+    }
+  }
+}
+
+function stopShopifyPolling() {
+  if (shopifyPollTimer) {
+    clearInterval(shopifyPollTimer);
+    shopifyPollTimer = null;
+  }
+}
+
+function startShopifyPolling(userId) {
+  stopShopifyPolling();
+  const checkNow = async () => {
+    if (!ui.authUser?.id || document.hidden) return;
+    try {
+      const remote = await fetchShopifyOrdersFromCloud(userId);
+      if (remote) {
+        const added = mergeIncomingShopifyOrders(remote);
+        alertNewShopifyOrders(added);
+      }
+    } catch {
+      // Silencieux en arrière-plan
+    }
+  };
+  shopifyPollTimer = setInterval(checkNow, 15000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && ui.authUser?.id === userId) checkNow();
+  });
+}
 
 function render() {
   if (!shellMounted) return;
@@ -82,18 +154,23 @@ async function enterCloudSession(session) {
     }
     subscribeRealtime(user.id, async (evt) => {
       try {
-        const fresh = await loadWorkspaceFromCloud(user.id);
-        if (fresh) {
-          hydrateFromCloud(fresh);
-          if (evt?.source === 'shopify_orders' && evt?.eventType === 'INSERT') {
-            const numLabel = evt?.order?.order_number || '';
-            showToast(`Nouvelle commande Shopify reçue ${numLabel} !`, 'success');
+        if (evt?.source === 'shopify_orders') {
+          const remote = await fetchShopifyOrdersFromCloud(user.id);
+          if (remote) {
+            const added = mergeIncomingShopifyOrders(remote);
+            if (evt?.eventType === 'INSERT') {
+              alertNewShopifyOrders(added.length ? added : [{ id: evt?.order?.id || Date.now(), orderNumber: evt?.order?.order_number || '', customerName: evt?.order?.customer_name || 'Client' }]);
+            }
           }
+          return;
         }
+        const fresh = await loadWorkspaceFromCloud(user.id);
+        if (fresh) hydrateFromCloud(fresh);
       } catch (err) {
         console.warn('Erreur rafraîchissement temps réel:', err);
       }
     });
+    startShopifyPolling(user.id);
   } catch (err) {
     console.error('Erreur chargement Supabase:', err);
     ui.syncStatus = 'error';
@@ -105,6 +182,7 @@ async function enterCloudSession(session) {
 
 function showAuth() {
   shellMounted = false;
+  stopShopifyPolling();
   unsubscribeRealtime();
   renderAuthScreen({
     onAuthenticated: (session) => enterCloudSession(session),
