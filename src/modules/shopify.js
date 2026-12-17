@@ -65,33 +65,14 @@ export function renderShopify(container) {
   const allOrders = Array.isArray(st.shopifyOrders) ? st.shopifyOrders : [];
 
   const pendingCount = allOrders.filter((o) => o.whatsappStatus === 'pending').length;
-  const sentCount = allOrders.filter((o) => o.whatsappStatus === 'sent' || o.whatsappStatus === 'confirmed').length;
   const activeStoresCount = shopifyStores.filter((s) => s.active !== false).length;
 
   container.innerHTML = `
     <section class="sho-hero-grid">
-      <div class="sho-stat-card ${pendingCount > 0 ? 'tone-warning' : 'tone-success'}">
-        <div class="sho-stat-top">
-          <span class="sho-stat-label">À transférer</span>
-          <span class="sho-stat-icon">${icon('clock-alert')}</span>
-        </div>
-        <div class="sho-stat-value">${pendingCount}</div>
-        <div class="sho-stat-hint">${pendingCount > 0 ? 'En attente de transfert WA' : 'File traitée à 100%'}</div>
-      </div>
-
-      <div class="sho-stat-card tone-success">
-        <div class="sho-stat-top">
-          <span class="sho-stat-label">Transférées WA</span>
-          <span class="sho-stat-icon">${icon('shield-check')}</span>
-        </div>
-        <div class="sho-stat-value">${sentCount}</div>
-        <div class="sho-stat-hint">Protégées anti-doublon</div>
-      </div>
-
       <div class="sho-stat-card tone-primary">
         <div class="sho-stat-top">
           <span class="sho-stat-label">Total commandes</span>
-          <span class="sho-stat-icon">${icon('shopping-bag')}</span>
+          <span class="sho-stat-icon">${icon('shopping-cart')}</span>
         </div>
         <div class="sho-stat-value">${allOrders.length}</div>
         <div class="sho-stat-hint">Toutes boutiques Shopify</div>
@@ -121,21 +102,15 @@ export function renderShopify(container) {
         </button>
       </div>
 
-      <div class="sho-subnav-actions">
-        ${
-          ui.authUser
-            ? `<button class="btn btn-secondary btn-sm" id="btn-refresh-shopify" title="Synchroniser les commandes">
-                ${icon('refresh-cw')}<span>Actualiser</span>
-              </button>`
-            : ''
-        }
-        <button class="btn btn-secondary btn-sm" id="btn-test-shopify-order">
-          ${icon('plus')}<span>Simuler</span>
-        </button>
-        <button class="btn btn-primary btn-sm" id="btn-quick-connect-shop">
-          ${icon('link')}<span>Connecter Shopify</span>
-        </button>
-      </div>
+      ${
+        tab === 'stores'
+          ? `<div class="sho-subnav-actions">
+              <button class="btn btn-primary sho-connect-btn" id="btn-quick-connect-shop">
+                ${icon('link')}<span>Connecter Shopify</span>
+              </button>
+            </div>`
+          : ''
+      }
     </div>
 
     <div id="shopify-tab-content"></div>
@@ -148,25 +123,8 @@ export function renderShopify(container) {
     });
   });
 
-  container.querySelector('#btn-refresh-shopify')?.addEventListener('click', async () => {
-    if (!ui.authUser?.id) return;
-    try {
-      const fresh = await loadWorkspaceFromCloud(ui.authUser.id);
-      if (fresh) {
-        hydrateFromCloud(fresh);
-        showToast('Commandes Shopify synchronisées', 'success');
-      }
-    } catch (err) {
-      showToast(`Erreur actualisation : ${err.message}`, 'error');
-    }
-  });
-
   container.querySelector('#btn-quick-connect-shop')?.addEventListener('click', () => {
     openShopifyStoreModal();
-  });
-
-  container.querySelector('#btn-test-shopify-order')?.addEventListener('click', () => {
-    openSimulateOrderModal(shopifyStores);
   });
 
   const body = container.querySelector('#shopify-tab-content');
@@ -182,20 +140,10 @@ export function renderShopify(container) {
 // ============================================================================
 function renderShopifyOrdersTab(body, st, shopifyStores, allOrders) {
   const storeFilter = ui.shopifyStoreFilter || 'ALL';
-  const statusFilter = ui.shopifyStatusFilter || 'ALL';
   const q = (ui.shopifySearch || '').trim().toLowerCase();
-
-  const counts = {
-    ALL: allOrders.length,
-    pending: allOrders.filter((o) => o.whatsappStatus === 'pending').length,
-    sent: allOrders.filter((o) => o.whatsappStatus === 'sent').length,
-    confirmed: allOrders.filter((o) => o.whatsappStatus === 'confirmed').length,
-    cancelled: allOrders.filter((o) => o.whatsappStatus === 'cancelled').length,
-  };
 
   const filtered = allOrders.filter((o) => {
     if (storeFilter !== 'ALL' && o.shopifyStoreId !== storeFilter && o.shopDomain !== storeFilter) return false;
-    if (statusFilter !== 'ALL' && o.whatsappStatus !== statusFilter) return false;
     if (q) {
       const hay = `${o.orderNumber} ${o.customerName} ${o.customerPhone} ${o.shippingCity} ${o.shippingAddress} ${o.shopDomain} ${(o.items || []).map((i) => i.title).join(' ')}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -206,32 +154,10 @@ function renderShopifyOrdersTab(body, st, shopifyStores, allOrders) {
   const findShop = (o) =>
     shopifyStores.find((s) => s.id === o.shopifyStoreId || (o.shopDomain && s.shopDomain === o.shopDomain)) || null;
 
-  const statusPills = [
-    { id: 'ALL', label: 'Toutes', count: counts.ALL },
-    { id: 'pending', label: 'À transférer', count: counts.pending, dot: 'warning' },
-    { id: 'sent', label: 'Transférées', count: counts.sent, dot: 'success' },
-    { id: 'confirmed', label: 'Confirmées', count: counts.confirmed, dot: 'info' },
-    { id: 'cancelled', label: 'Annulées', count: counts.cancelled, dot: 'danger' },
-  ];
-
   body.innerHTML = `
     <div class="sho-panel">
       <div class="sho-toolbar-row">
-        <div class="sho-status-pills" role="group" aria-label="Filtrer par statut">
-          ${statusPills
-            .map(
-              (p) => `
-              <button class="sho-pill ${statusFilter === p.id ? 'active' : ''}" data-filter-status="${p.id}">
-                ${p.dot ? `<span class="sho-dot tone-${p.dot}"></span>` : ''}
-                <span>${p.label}</span>
-                <span class="sho-pill-num">${p.count}</span>
-              </button>
-            `
-            )
-            .join('')}
-        </div>
-
-        <div class="sho-search-group">
+        <div class="sho-search-group sho-search-full">
           <div class="search-box sho-search-input">
             ${icon('search')}
             <input class="input" id="shopify-search" placeholder="Rechercher #commande, client, tél, ville..." value="${esc(ui.shopifySearch || '')}" />
@@ -490,9 +416,6 @@ function renderShopifyStoresTab(body, st, shopifyStores) {
           <h3 class="bento-title">Boutiques Shopify connectées</h3>
           <p class="bento-sub">Chaque boutique dispose de son propre webhook sécurisé et de son modèle WhatsApp</p>
         </div>
-        <button class="btn btn-primary btn-sm" id="btn-add-shopify-store">
-          ${icon('plus')}<span>Nouvelle boutique</span>
-        </button>
       </div>
 
       ${

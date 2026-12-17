@@ -290,7 +290,7 @@ export function renderShellChrome() {
       { id: 'dashboard', label: 'Accueil', icon: 'layout-grid' },
       { id: 'sales', label: 'Ventes', icon: 'shopping-bag' },
       { id: 'finance', label: 'Finances', icon: 'landmark' },
-      { id: 'stock', label: 'Stockage', icon: 'boxes' },
+      { id: 'shopify', label: 'Shopify', icon: 'shopping-cart' },
     ].filter((t) => canAccessModule(t.id));
 
     bottomNav.innerHTML =
