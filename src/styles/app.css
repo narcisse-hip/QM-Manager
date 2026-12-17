@@ -1416,7 +1416,7 @@ html.dark .sho-segmented {
   cursor: pointer;
   transition: background 0.15s, color 0.15s, box-shadow 0.15s;
 }
-.sho-seg-btn svg { width: 15px; height: 15px; }
+.sho-seg-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
 .sho-seg-btn:hover { color: var(--text-primary); }
 .sho-seg-btn.active {
   background: var(--primary);
