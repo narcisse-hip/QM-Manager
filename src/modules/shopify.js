@@ -636,6 +636,7 @@ function renderShopifyStoresTab(body, st, shopifyStores) {
         if (!res.ok) {
           showToast(`Webhook HTTP ${res.status} : ${data.error || 'Erreur serveur'}`, 'error');
         } else {
+          window.dispatchEvent(new CustomEvent('qm:chaching'));
           showToast(`Webhook OK ! Commande ${data.order_number || `#TEST-${testNum}`} reçue !`, 'success');
           if (ui.authUser?.id) {
             const remote = await fetchShopifyOrdersFromCloud(ui.authUser.id);

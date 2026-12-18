@@ -42,12 +42,42 @@ const VIEWS = {
 let shellMounted = false;
 let shopifyPollTimer = null;
 
-function playOrderChime() {
+let sharedAudioCtx = null;
+
+function unlockAudioContext() {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
-    const now = ctx.currentTime;
+    if (!Ctx) return null;
+    if (!sharedAudioCtx) {
+      sharedAudioCtx = new Ctx();
+    }
+    if (sharedAudioCtx.state === 'suspended') {
+      sharedAudioCtx.resume().catch(() => {});
+    }
+    // Déverrouillage silencieux requis par iOS Safari
+    const silent = sharedAudioCtx.createBuffer(1, 1, 22050);
+    const src = sharedAudioCtx.createBufferSource();
+    src.buffer = silent;
+    src.connect(sharedAudioCtx.destination);
+    src.start(0);
+    return sharedAudioCtx;
+  } catch {
+    return null;
+  }
+}
+
+['pointerdown', 'touchstart', 'click', 'keydown'].forEach((ev) => {
+  window.addEventListener(ev, () => unlockAudioContext(), { once: true, passive: true });
+});
+
+function playOrderChime() {
+  try {
+    const ctx = unlockAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    const now = ctx.currentTime + 0.01;
 
     // 1. "Cha-" : clic mécanique + tiroir-caisse (bruit filtré court + impulsion grave)
     const bufferSize = Math.floor(ctx.sampleRate * 0.085);
@@ -63,7 +93,7 @@ function playOrderChime() {
     bandpass.frequency.setValueAtTime(2400, now);
     bandpass.Q.setValueAtTime(1.8, now);
     const noiseGain = ctx.createGain();
-    noiseGain.gain.setValueAtTime(0.22, now);
+    noiseGain.gain.setValueAtTime(0.32, now);
     noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
     noise.connect(bandpass);
     bandpass.connect(noiseGain);
@@ -75,7 +105,7 @@ function playOrderChime() {
     clickOsc.type = 'triangle';
     clickOsc.frequency.setValueAtTime(220, now);
     clickOsc.frequency.exponentialRampToValueAtTime(95, now + 0.055);
-    clickGain.gain.setValueAtTime(0.16, now);
+    clickGain.gain.setValueAtTime(0.24, now);
     clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
     clickOsc.connect(clickGain);
     clickGain.connect(ctx.destination);
@@ -85,11 +115,11 @@ function playOrderChime() {
     // 2. "-Ching !" : cloche métallique brillante (harmoniques de laiton)
     const bellStart = now + 0.095;
     const partials = [
-      { freq: 1567.98, gain: 0.14, decay: 0.85 }, // G6
-      { freq: 2093.0, gain: 0.16, decay: 0.95 },  // C7 (fondamentale brillante)
-      { freq: 2637.02, gain: 0.11, decay: 0.75 }, // E7
-      { freq: 3135.96, gain: 0.09, decay: 0.65 }, // G7
-      { freq: 4186.01, gain: 0.06, decay: 0.5 },  // C8 (éclat métallique)
+      { freq: 1567.98, gain: 0.22, decay: 0.9 },  // G6
+      { freq: 2093.0, gain: 0.25, decay: 1.0 },   // C7 (fondamentale brillante)
+      { freq: 2637.02, gain: 0.17, decay: 0.8 },  // E7
+      { freq: 3135.96, gain: 0.14, decay: 0.7 },  // G7
+      { freq: 4186.01, gain: 0.09, decay: 0.55 }, // C8 (éclat métallique)
     ];
 
     partials.forEach((p) => {
@@ -109,6 +139,8 @@ function playOrderChime() {
     // Ignore si le navigateur bloque l'audio avant interaction utilisateur
   }
 }
+
+window.addEventListener('qm:chaching', playOrderChime);
 
 function alertNewShopifyOrders(newOrders) {
   if (!Array.isArray(newOrders) || newOrders.length === 0) return;
