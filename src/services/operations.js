@@ -991,7 +991,9 @@ export function buildWhatsAppOrderMessage(order, shopifyStore = null) {
     (st.stores || []).find((s) => s.id === (order.storeId || linkedStore?.storeId)) || null;
 
   const storeLabel = linkedStore?.name || qmStore?.name || order.shopDomain || 'Boutique Shopify';
-  const itemsText = (order.items || [])
+  const itemsArr = Array.isArray(order.items) && order.items.length ? order.items : [];
+  const totalQty = itemsArr.reduce((sum, it) => sum + Math.max(1, num(it.qty) || 1), 0) || 1;
+  const itemsText = itemsArr
     .map((it) => {
       const variant = it.variant ? ` (${it.variant})` : '';
       const price = num(it.price) > 0 ? ` — ${money(num(it.price) * Math.max(1, num(it.qty) || 1), order.currency || 'XOF')}` : '';
@@ -1008,6 +1010,8 @@ export function buildWhatsAppOrderMessage(order, shopifyStore = null) {
     .replace(/\{address\}/g, order.shippingAddress || 'Non renseignée')
     .replace(/\{city\}/g, order.shippingCity || 'Non renseignée')
     .replace(/\{items\}/g, itemsText)
+    .replace(/\{qty\}/g, String(totalQty))
+    .replace(/\{quantity\}/g, String(totalQty))
     .replace(/\{total\}/g, money(num(order.totalPrice), order.currency || 'XOF'))
     .replace(/\{note\}/g, order.note || 'Aucune');
 }

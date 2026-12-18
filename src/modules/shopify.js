@@ -669,7 +669,7 @@ function openShopifyStoreModal(id = null) {
           <label>Modèle de message WhatsApp</label>
           <textarea class="textarea" name="messageTemplate" rows="7" style="font-family:monospace;font-size:12.5px">${esc(existing?.messageTemplate || DEFAULT_WA_TEMPLATE)}</textarea>
           <small style="color:var(--text-muted);font-size:11.5px;margin-top:4px;display:block">
-            Variables : <code>{order_number}</code>, <code>{store}</code>, <code>{customer}</code>, <code>{phone}</code>, <code>{address}</code>, <code>{city}</code>, <code>{items}</code>, <code>{total}</code>, <code>{note}</code>
+            Variables : <code>{order_number}</code>, <code>{store}</code>, <code>{customer}</code>, <code>{phone}</code>, <code>{address}</code>, <code>{city}</code>, <code>{items}</code>, <code>{qty}</code>, <code>{total}</code>, <code>{note}</code>
           </small>
         </div>
         <div class="modal-actions full">
