@@ -2,7 +2,9 @@
 // URL : https://<votre-domaine>/api/shopify-webhook?shop_id=<ID>&token=<WEBHOOK_TOKEN>
 import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import webpush from 'web-push';
+import * as webpushMod from 'web-push';
+
+const webpush = webpushMod.default || webpushMod;
 
 function readRawBody(req) {
   return new Promise((resolve, reject) => {
