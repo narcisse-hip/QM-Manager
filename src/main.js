@@ -47,19 +47,66 @@ function playOrderChime() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
     const ctx = new Ctx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(1320, ctx.currentTime + 0.14);
-    gain.gain.setValueAtTime(0.08, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.36);
+    const now = ctx.currentTime;
+
+    // 1. "Cha-" : clic mécanique + tiroir-caisse (bruit filtré court + impulsion grave)
+    const bufferSize = Math.floor(ctx.sampleRate * 0.085);
+    const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.025));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuffer;
+    const bandpass = ctx.createBiquadFilter();
+    bandpass.type = 'bandpass';
+    bandpass.frequency.setValueAtTime(2400, now);
+    bandpass.Q.setValueAtTime(1.8, now);
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.22, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    noise.connect(bandpass);
+    bandpass.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noise.start(now);
+
+    const clickOsc = ctx.createOscillator();
+    const clickGain = ctx.createGain();
+    clickOsc.type = 'triangle';
+    clickOsc.frequency.setValueAtTime(220, now);
+    clickOsc.frequency.exponentialRampToValueAtTime(95, now + 0.055);
+    clickGain.gain.setValueAtTime(0.16, now);
+    clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    clickOsc.connect(clickGain);
+    clickGain.connect(ctx.destination);
+    clickOsc.start(now);
+    clickOsc.stop(now + 0.065);
+
+    // 2. "-Ching !" : cloche métallique brillante (harmoniques de laiton)
+    const bellStart = now + 0.095;
+    const partials = [
+      { freq: 1567.98, gain: 0.14, decay: 0.85 }, // G6
+      { freq: 2093.0, gain: 0.16, decay: 0.95 },  // C7 (fondamentale brillante)
+      { freq: 2637.02, gain: 0.11, decay: 0.75 }, // E7
+      { freq: 3135.96, gain: 0.09, decay: 0.65 }, // G7
+      { freq: 4186.01, gain: 0.06, decay: 0.5 },  // C8 (éclat métallique)
+    ];
+
+    partials.forEach((p) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(p.freq, bellStart);
+      gain.gain.setValueAtTime(0.0001, bellStart);
+      gain.gain.linearRampToValueAtTime(p.gain, bellStart + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0005, bellStart + p.decay);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(bellStart);
+      osc.stop(bellStart + p.decay + 0.02);
+    });
   } catch {
-    // Ignore si le navigateur bloque l'audio avant interaction
+    // Ignore si le navigateur bloque l'audio avant interaction utilisateur
   }
 }
 
