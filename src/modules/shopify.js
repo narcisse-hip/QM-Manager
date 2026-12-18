@@ -15,6 +15,7 @@ import {
   toggleShopifyStoreActive,
   updateShopifyOrderStatus,
 } from '../services/operations.js';
+import { enablePushNotifications, getPushState } from '../services/push.js';
 import {
   fetchShopifyOrdersFromCloud,
   loadWorkspaceFromCloud,
@@ -501,6 +502,20 @@ function renderShopifyStoresTab(body, st, shopifyStores) {
       }
     </div>
 
+    <div class="sho-panel" style="margin-bottom:18px" id="sho-push-card">
+      <div class="sho-panel-head" style="margin-bottom:0">
+        <div>
+          <h3 class="bento-title" style="display:flex;align-items:center;gap:8px">
+            ${icon('bell')}<span>Notifications Push sur téléphone</span>
+          </h3>
+          <p class="bento-sub" id="sho-push-sub">Recevez une alerte native sur votre téléphone à chaque nouvelle commande Shopify (même app fermée).</p>
+        </div>
+        <button class="btn btn-primary sho-connect-btn" id="btn-enable-push">
+          ${icon('bell')}<span>Activer les notifications</span>
+        </button>
+      </div>
+    </div>
+
     <div class="sho-panel">
       <div class="sho-panel-head" style="margin-bottom:14px">
         <div>
@@ -533,6 +548,42 @@ function renderShopifyStoresTab(body, st, shopifyStores) {
       </div>
     </div>
   `;
+
+  // État des notifications Push sur cet appareil
+  const pushBtn = body.querySelector('#btn-enable-push');
+  const pushSub = body.querySelector('#sho-push-sub');
+  if (pushBtn && pushSub) {
+    getPushState().then((stPush) => {
+      if (stPush === 'subscribed') {
+        pushBtn.classList.remove('btn-primary');
+        pushBtn.classList.add('btn-secondary');
+        pushBtn.innerHTML = `${icon('shield-check')}<span>Notifications actives</span>`;
+        pushSub.textContent = 'Cet appareil recevra automatiquement une notification push à chaque nouvelle commande Shopify.';
+        refreshIcons(pushBtn);
+      } else if (stPush === 'ios_install_required') {
+        pushSub.textContent = 'Sur iPhone : appuyez sur Partager → « Sur l’écran d’accueil », ouvrez l’icône QM Manager puis activez ici.';
+      } else if (stPush === 'denied') {
+        pushSub.textContent = 'Notifications bloquées dans les réglages de votre navigateur. Réautorisez-les dans les paramètres du site.';
+      }
+    });
+
+    pushBtn.addEventListener('click', async () => {
+      pushBtn.disabled = true;
+      try {
+        const res = await enablePushNotifications(ui.authUser?.id);
+        showToast(`Notifications Push activées sur ${res.deviceLabel} !`, 'success');
+        pushBtn.classList.remove('btn-primary');
+        pushBtn.classList.add('btn-secondary');
+        pushBtn.innerHTML = `${icon('shield-check')}<span>Notifications actives</span>`;
+        pushSub.textContent = 'Cet appareil recevra automatiquement une notification push à chaque nouvelle commande Shopify.';
+        refreshIcons(pushBtn);
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        pushBtn.disabled = false;
+      }
+    });
+  }
 
   body.querySelector('#btn-add-shopify-store')?.addEventListener('click', () => openShopifyStoreModal());
 

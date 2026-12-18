@@ -14,6 +14,7 @@ import { renderShopify } from './modules/shopify.js';
 import { renderStock } from './modules/stock.js';
 import { renderStores } from './modules/stores.js';
 import { renderTeam } from './modules/team.js';
+import { registerServiceWorker } from './services/push.js';
 import {
   fetchShopifyOrdersFromCloud,
   getCurrentSession,
@@ -197,6 +198,22 @@ function showAuth() {
 async function boot() {
   document.documentElement.classList.toggle('dark', ui.theme === 'dark');
   subscribe(render);
+
+  // Enregistrement Service Worker PWA + navigation directe si ouvert depuis une notification push
+  registerServiceWorker();
+  const params = new URLSearchParams(window.location.search);
+  const startView = params.get('view');
+  if (startView && VIEWS[startView]) {
+    ui.view = startView;
+  }
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (event.data?.type === 'QM_OPEN_VIEW' && VIEWS[event.data.view]) {
+        ui.view = event.data.view;
+        notify();
+      }
+    });
+  }
 
   window.addEventListener('qm:open-auth', () => showAuth());
   window.addEventListener('qm:logout', async () => {

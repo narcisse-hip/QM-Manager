@@ -239,6 +239,17 @@ create table if not exists public.shopify_orders (
   unique (user_id, shopify_order_id)
 );
 
+-- 17. Abonnements Web Push (Notifications natives téléphone Android & iOS PWA)
+create table if not exists public.push_subscriptions (
+  id text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  device_label text default '',
+  created_at timestamptz not null default now()
+);
+
 -- ============================================================================
 -- ROW LEVEL SECURITY (Isolation stricte multi-tenant par utilisateur)
 -- ============================================================================
@@ -249,7 +260,7 @@ begin
   foreach tbl in array array[
     'workspaces','stores','products','sales','accounts','treasury_moves',
     'expenses','revenues','suppliers','purchases','stock_moves','ads',
-    'team_members','audit_logs','shopify_stores','shopify_orders'
+    'team_members','audit_logs','shopify_stores','shopify_orders','push_subscriptions'
   ] loop
     execute format('alter table public.%I enable row level security;', tbl);
     execute format('drop policy if exists "Users manage own %s" on public.%I;', tbl, tbl);
@@ -267,6 +278,7 @@ create index if not exists idx_products_user_store on public.products(user_id, s
 create index if not exists idx_audit_user_ts on public.audit_logs(user_id, timestamp desc);
 create index if not exists idx_shopify_orders_user_date on public.shopify_orders(user_id, order_date desc);
 create index if not exists idx_shopify_stores_token on public.shopify_stores(webhook_token);
+create index if not exists idx_push_subs_user on public.push_subscriptions(user_id);
 
 -- Privilèges PostgreSQL pour les utilisateurs connectés et le webhook serveur (service_role)
 grant usage on schema public to authenticated, service_role;

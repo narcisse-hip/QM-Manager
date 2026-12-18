@@ -2,6 +2,7 @@
 // URL : https://<votre-domaine>/api/shopify-webhook?shop_id=<ID>&token=<WEBHOOK_TOKEN>
 import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import webpush from 'web-push';
 
 function readRawBody(req) {
   return new Promise((resolve, reject) => {
@@ -446,6 +447,61 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Erreur enregistrement commande', detail: insertErr.message });
   }
 
+  const isDuplicate = !inserted || inserted.length === 0;
+  let pushSent = 0;
+
+  // 4. Envoi des notifications Push natives sur téléphone (Android & iOS PWA)
+  if (!isDuplicate) {
+    try {
+      const vapidPublic = (process.env.VAPID_PUBLIC_KEY || process.env.VITE_VAPID_PUBLIC_KEY || '').trim();
+      const vapidPrivate = (process.env.VAPID_PRIVATE_KEY || '').trim();
+      if (vapidPublic && vapidPrivate) {
+        webpush.setVapidDetails('mailto:admin@qm-manager.app', vapidPublic, vapidPrivate);
+        const { data: subs } = await sb
+          .from('push_subscriptions')
+          .select('id, endpoint, p256dh, auth')
+          .eq('user_id', store.user_id);
+
+        if (Array.isArray(subs) && subs.length > 0) {
+          const formattedAmount =
+            record.total_price > 0
+              ? `${Math.round(record.total_price).toLocaleString('fr-FR')} ${record.currency === 'XOF' ? 'FCFA' : record.currency}`
+              : '';
+          const pushPayload = JSON.stringify({
+            title: `Nouvelle commande ${record.order_number}`,
+            body: [record.customer_name, formattedAmount, store.name].filter(Boolean).join(' • '),
+            url: '/?view=shopify',
+            tag: `qm-order-${record.id}`,
+          });
+
+          const expiredIds = [];
+          await Promise.all(
+            subs.map(async (sub) => {
+              try {
+                await webpush.sendNotification(
+                  { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+                  pushPayload
+                );
+                pushSent += 1;
+              } catch (err) {
+                if (err?.statusCode === 404 || err?.statusCode === 410) {
+                  expiredIds.push(sub.id);
+                } else {
+                  console.warn('Erreur envoi Web Push:', err?.statusCode || err?.message);
+                }
+              }
+            })
+          );
+          if (expiredIds.length > 0) {
+            await sb.from('push_subscriptions').delete().in('id', expiredIds);
+          }
+        }
+      }
+    } catch (pushErr) {
+      console.warn('Notification push ignorée:', pushErr?.message);
+    }
+  }
+
   return res.status(200).json({
     ok: true,
     store: store.name,
@@ -454,6 +510,7 @@ export default async function handler(req, res) {
     customer_phone: record.customer_phone,
     total_price: record.total_price,
     items_count: record.items.length,
-    duplicate: !inserted || inserted.length === 0,
+    duplicate: isDuplicate,
+    push_sent: pushSent,
   });
 }
