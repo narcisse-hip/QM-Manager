@@ -35,6 +35,7 @@ export function createEmptyState() {
     auditLogs: [],
     shopifyStores: [],
     shopifyOrders: [],
+    goals: [],
   };
 }
 
@@ -105,7 +106,7 @@ function loadInitialState() {
 
 export const ui = {
   view: 'dashboard',
-  subTab: { orders: 'list', finance: 'pnl', stock: 'products', purchases: 'orders', team: 'members', shopify: 'orders' },
+  subTab: { orders: 'list', finance: 'pnl', stock: 'products', purchases: 'orders', team: 'members', shopify: 'orders', goals: 'active' },
   activeUserId: '',
   storeFilter: 'ALL',
   periodFilter: 'MONTH',

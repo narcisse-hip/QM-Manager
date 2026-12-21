@@ -777,45 +777,58 @@ export function transferBetweenAccounts({ fromId, toId, amount, date, note }) {
 }
 
 // =========================================================================
-// 7. PUBLICITÉ & RENTABILITÉ
+// 7. OBJECTIFS INTELLIGENTS & RAPPELS
 // =========================================================================
-export function saveAdCampaign(payload) {
-  const spend = round2(num(payload.spend));
-  commit('Publicité', 'Campagne enregistrée', `${payload.platform} — ${payload.campaign}`, (st) => {
-    st.ads.unshift({
-      id: uid('ad'),
-      platform: payload.platform,
-      campaign: payload.campaign.trim(),
-      storeId: payload.storeId,
-      productId: payload.productId || '',
-      date: payload.date || todayStr(),
-      spend,
-      attributedSales: Math.max(0, Math.round(num(payload.attributedSales))),
-      attributedRevenue: round2(num(payload.attributedRevenue)),
-    });
-    // Optionnel : synchroniser automatiquement avec les dépenses comptables
-    if (payload.syncExpense && spend > 0) {
-      const cat = `Publicité ${payload.platform}`;
-      if (!st.expenseCategories.includes(cat)) st.expenseCategories.push(cat);
-      const acc = st.accounts.find((a) => a.id === payload.accountId);
-      if (acc) acc.balance = round2(num(acc.balance) - spend);
-      st.expenses.unshift({
-        id: uid('exp'),
-        storeId: payload.storeId,
-        date: payload.date || todayStr(),
-        category: cat,
-        amount: spend,
-        accountId: acc?.id || '',
-        paymentMethod: acc?.name || 'Banque Principale',
-        note: `Campagne : ${payload.campaign.trim()}`,
-      });
+export function saveGoal(payload, id = null) {
+  const title = (payload.title || '').trim() || 'Objectif de performance';
+  const targetAmount = Math.max(1, round2(num(payload.targetAmount)));
+  const data = {
+    id: id || uid('gol'),
+    title,
+    metric: payload.metric || 'revenue',
+    period: payload.period || 'weekly',
+    storeId: payload.storeId || 'ALL',
+    targetAmount,
+    currency: payload.currency || 'XOF',
+    startDate: payload.startDate || todayStr(),
+    reminders: {
+      morning: Boolean(payload.reminderMorning),
+      morningTime: payload.morningTime || '08:00',
+      evening: Boolean(payload.reminderEvening),
+      eveningTime: payload.eveningTime || '19:00',
+    },
+    active: payload.active !== false,
+    createdAt: payload.createdAt || nowIso(),
+  };
+
+  commit('Objectifs', id ? 'Modification objectif' : 'Nouvel objectif', `${title} — Cible ${targetAmount}`, (st) => {
+    if (!Array.isArray(st.goals)) st.goals = [];
+    if (id) {
+      const idx = st.goals.findIndex((g) => g.id === id);
+      if (idx >= 0) {
+        data.createdAt = st.goals[idx].createdAt || data.createdAt;
+        st.goals[idx] = data;
+      } else {
+        st.goals.unshift(data);
+      }
+    } else {
+      st.goals.unshift(data);
     }
+  });
+  return data;
+}
+
+export function toggleGoal(id) {
+  commit('Objectifs', 'Changement statut objectif', `Objectif #${id}`, (st) => {
+    if (!Array.isArray(st.goals)) return;
+    const g = st.goals.find((x) => x.id === id);
+    if (g) g.active = g.active === false;
   });
 }
 
-export function deleteAdCampaign(id) {
-  commit('Publicité', 'Suppression campagne', `Campagne #${id}`, (st) => {
-    st.ads = st.ads.filter((x) => x.id !== id);
+export function deleteGoal(id) {
+  commit('Objectifs', 'Suppression objectif', `Objectif #${id}`, (st) => {
+    st.goals = (st.goals || []).filter((x) => x.id !== id);
   });
 }
 

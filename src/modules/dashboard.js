@@ -4,6 +4,7 @@ import { getActiveUser, getDisplayCurrency, getState, notify, ui } from '../core
 import { esc, fmtDateTime, int, money, pct } from '../core/utils.js';
 import { arrowBtn, badge, compactKpiCard, icon, refreshIcons } from '../layout/ui.js';
 import {
+  computeAllGoalsProgress,
   computeMetrics,
   computeProductPerformance,
   computeStorePerformance,
@@ -116,7 +117,7 @@ export function renderDashboard(container) {
         </div>
         <div style="font-size:13px;color:var(--text-secondary)">
           Bénéfice net : <strong class="num ${m.netProfitRealized >= 0 ? 'text-success' : 'text-danger'}">${money(m.netProfitRealized, cur, { sign: true })}</strong>
-          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Marge brute : ${money(m.grossMargin, cur)} • <span style="white-space:nowrap">ROAS : ${m.globalRoas}x</span></div>
+          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Marge brute : ${money(m.grossMargin, cur)}</div>
         </div>
       </div>
 
@@ -171,11 +172,64 @@ export function renderDashboard(container) {
       ${compactKpiCard({
         label: 'Dépenses totales',
         value: money(m.totalExpenses, cur),
-        sub: `Dont pub : ${money(m.adExpenses, cur)}`,
+        sub: `${int(m.filteredExpenses.length)} dépense(s) sur la période`,
         iconName: 'receipt',
         tone: 'danger',
       })}
     </div>
+
+    <!-- WIDGET OBJECTIFS EN COURS -->
+    ${(() => {
+      const activeGoals = computeAllGoalsProgress(true).slice(0, 3);
+      return `
+        <div class="card card-pad">
+          <div class="bento-head">
+            <div>
+              <h3 class="card-title">Objectifs en cours</h3>
+              <div class="card-sub">Progression en temps réel synchronisée avec vos boutiques</div>
+            </div>
+            ${arrowBtn('data-go="goals"', 'Gérer mes objectifs')}
+          </div>
+          ${
+            activeGoals.length === 0
+              ? `<div class="dash-goals-empty">
+                  <span style="font-size:13.5px;color:var(--text-muted)">Aucun objectif actif programmé pour le moment.</span>
+                  <button class="btn btn-primary btn-sm" data-go="goals">${icon('target')} Définir un objectif</button>
+                </div>`
+              : `<div class="dash-goals-grid">
+                  ${activeGoals
+                    .map((g) => {
+                      const curTxt = g.isCurrency ? money(g.current, g.currency) : int(g.current);
+                      const tgtTxt = g.isCurrency ? money(g.target, g.currency) : int(g.target);
+                      const remTxt =
+                        g.remaining > 0
+                          ? `Reste ${g.isCurrency ? money(g.remaining, g.currency) : int(g.remaining)}`
+                          : 'Objectif atteint !';
+                      return `
+                        <button type="button" class="dash-goal-item" data-go="goals">
+                          <div class="dash-goal-top">
+                            <div style="min-width:0">
+                              <div class="dash-goal-title">${esc(g.goal.title)}</div>
+                              <div class="dash-goal-sub">${esc(g.storeName)} • ${esc(g.timeLeftLabel)}</div>
+                            </div>
+                            ${badge(pct(g.progressPct, 0), g.status.tone)}
+                          </div>
+                          <div class="goal-progress-track" style="height:8px;margin:10px 0 8px">
+                            <div class="goal-progress-fill" style="width:${g.clampedPct}%;background:${g.status.color}"></div>
+                          </div>
+                          <div class="dash-goal-foot num">
+                            <span><strong>${curTxt}</strong> / ${tgtTxt}</span>
+                            <span style="color:var(--text-muted)">${remTxt}</span>
+                          </div>
+                        </button>
+                      `;
+                    })
+                    .join('')}
+                </div>`
+          }
+        </div>
+      `;
+    })()}
 
     <!-- LIGNE 3 : BENTO 2 COLONNES (Gauche : Activité récente | Droite : Mes boutiques) -->
     <div class="grid-bento-mid">

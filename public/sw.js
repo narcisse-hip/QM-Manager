@@ -44,12 +44,19 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = event.notification.data?.url || '/?view=shopify';
+  let targetView = 'shopify';
+  try {
+    const parsed = new URL(targetUrl, self.location.origin);
+    targetView = parsed.searchParams.get('view') || 'shopify';
+  } catch {
+    targetView = 'shopify';
+  }
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
       for (const client of windowClients) {
         if ('focus' in client) {
-          client.postMessage({ type: 'QM_OPEN_VIEW', view: 'shopify' });
+          client.postMessage({ type: 'QM_OPEN_VIEW', view: targetView });
           return client.focus();
         }
       }

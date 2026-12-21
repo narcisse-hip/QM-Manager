@@ -4,9 +4,9 @@ import { createEmptyState, hydrateFromCloud, mergeIncomingShopifyOrders, subscri
 import { renderAuthScreen } from './layout/authScreen.js';
 import { mountShell, renderShellChrome } from './layout/shell.js';
 import { refreshIcons, showToast } from './layout/ui.js';
-import { renderAds } from './modules/ads.js';
 import { renderDashboard } from './modules/dashboard.js';
 import { renderFinance } from './modules/finance.js';
+import { renderGoals } from './modules/goals.js';
 import { renderPurchases } from './modules/purchases.js';
 import { renderReports } from './modules/reports.js';
 import { renderSales } from './modules/sales.js';
@@ -14,6 +14,7 @@ import { renderShopify } from './modules/shopify.js';
 import { renderStock } from './modules/stock.js';
 import { renderStores } from './modules/stores.js';
 import { renderTeam } from './modules/team.js';
+import { computeAllGoalsProgress } from './services/metrics.js';
 import { registerServiceWorker } from './services/push.js';
 import {
   fetchShopifyOrdersFromCloud,
@@ -29,12 +30,12 @@ import {
 const VIEWS = {
   dashboard: renderDashboard,
   stores: renderStores,
+  goals: renderGoals,
   shopify: renderShopify,
   sales: renderSales,
   stock: renderStock,
   purchases: renderPurchases,
   finance: renderFinance,
-  ads: renderAds,
   reports: renderReports,
   team: renderTeam,
 };
@@ -201,10 +202,62 @@ function render() {
   refreshIcons(container);
 }
 
+let goalReminderTimer = null;
+
+function checkLocalGoalReminders() {
+  try {
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const goals = computeAllGoalsProgress(true);
+    for (const item of goals) {
+      const rem = item.goal.reminders || {};
+      const slots = [];
+      if (rem.morning && rem.morningTime) slots.push({ key: 'morning', time: rem.morningTime, label: 'Point du matin' });
+      if (rem.evening && rem.eveningTime) slots.push({ key: 'evening', time: rem.eveningTime, label: 'Bilan du soir' });
+
+      for (const slot of slots) {
+        const [hh, mm] = String(slot.time).split(':').map(Number);
+        if (!Number.isFinite(hh) || !Number.isFinite(mm)) continue;
+        const targetMin = hh * 60 + mm;
+        // Déclenche dans une fenêtre de 15 min après l'heure prévue, une seule fois par jour et par créneau
+        if (nowMin >= targetMin && nowMin <= targetMin + 15) {
+          const lsKey = `qm-goal-rem:${item.goal.id}:${todayKey}:${slot.key}`;
+          if (window.localStorage.getItem(lsKey)) continue;
+          window.localStorage.setItem(lsKey, '1');
+
+          const pctStr = `${Math.round(item.progressPct)} %`;
+          const body =
+            item.remaining > 0
+              ? `${item.goal.title} : ${pctStr} atteint — reste ${Math.round(item.remaining).toLocaleString('fr-FR')} ${item.isCurrency ? (item.currency === 'XOF' ? 'FCFA' : item.currency) : ''}`
+              : `${item.goal.title} : Objectif atteint (${pctStr}) !`;
+          showToast(`${slot.label} • ${body}`, item.remaining === 0 ? 'success' : 'info');
+          if ('Notification' in window && Notification.permission === 'granted') {
+            try {
+              new Notification(`QM Manager — ${slot.label}`, { body, tag: lsKey });
+            } catch {
+              // ignore on mobile Safari
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // ignore storage/notification errors
+  }
+}
+
+function startGoalReminderWatcher() {
+  if (goalReminderTimer) clearInterval(goalReminderTimer);
+  checkLocalGoalReminders();
+  goalReminderTimer = setInterval(checkLocalGoalReminders, 60000);
+}
+
 function launchWorkspace() {
   shellMounted = true;
   mountShell();
   render();
+  startGoalReminderWatcher();
 }
 
 async function enterCloudSession(session) {

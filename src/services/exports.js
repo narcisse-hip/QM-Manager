@@ -5,7 +5,7 @@ import * as XLSX from 'xlsx';
 import { APP_NAME } from '../core/constants.js';
 import { getDisplayCurrency, getProduct, getStore, getSupplier } from '../core/store.js';
 import { div, money, num, pct, round2, todayStr } from '../core/utils.js';
-import { computeProductPerformance, computeStorePerformance } from './metrics.js';
+import { computeAllGoalsProgress, computeProductPerformance, computeStorePerformance } from './metrics.js';
 
 export function buildReportTable(reportType, m) {
   const cur = getDisplayCurrency();
@@ -131,23 +131,21 @@ export function buildReportTable(reportType, m) {
         }),
       };
 
-    case 'ads':
+    case 'goals':
       return {
-        title: 'Rapport Publicité & ROAS',
-        headers: ['Date', 'Plateforme', 'Campagne', 'Boutique', 'Dépense', 'Ventes', 'CA attribué', 'ROAS', 'Coût / vente'],
-        rows: m.filteredAds.map((a) => {
-          const st = getStore(a.storeId);
-          const c = st?.currency || 'XOF';
+        title: 'Rapport des Objectifs',
+        headers: ['Objectif', 'Période', 'Boutique', 'Réalisé', 'Cible', 'Progression', 'Reste à faire', 'Statut'],
+        rows: computeAllGoalsProgress(false).map((g) => {
+          const fmtVal = (v) => (g.isCurrency ? money(v, g.currency) : `${Math.round(v)}`);
           return [
-            a.date,
-            a.platform,
-            a.campaign,
-            st?.name || '—',
-            money(a.spend, c),
-            a.attributedSales,
-            money(a.attributedRevenue, c),
-            `${round2(div(a.attributedRevenue, a.spend))}x`,
-            money(div(a.spend, a.attributedSales), c),
+            g.goal.title,
+            g.periodLabel,
+            g.storeName,
+            fmtVal(g.current),
+            fmtVal(g.target),
+            pct(g.progressPct, 0),
+            fmtVal(g.remaining),
+            g.status.label,
           ];
         }),
       };

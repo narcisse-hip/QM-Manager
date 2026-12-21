@@ -142,6 +142,7 @@ export async function loadWorkspaceFromCloud(userId) {
     auditRes,
     shopifyStoresRes,
     shopifyOrdersRes,
+    goalsRes,
   ] = await Promise.all([
     sb.from('workspaces').select('*').eq('user_id', userId).maybeSingle(),
     sb.from('stores').select('*').eq('user_id', userId),
@@ -159,6 +160,7 @@ export async function loadWorkspaceFromCloud(userId) {
     sb.from('audit_logs').select('*').eq('user_id', userId).order('timestamp', { ascending: false }).limit(250),
     sb.from('shopify_stores').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
     sb.from('shopify_orders').select('*').eq('user_id', userId).order('order_date', { ascending: false }).limit(500),
+    sb.from('goals').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
   ]);
 
   if (wsRes.error) throw wsRes.error;
@@ -343,6 +345,27 @@ export async function loadWorkspaceFromCloud(userId) {
       whatsappSentAt: r.whatsapp_sent_at || null,
       whatsappSentBy: r.whatsapp_sent_by || '',
       whatsappSentCount: num(r.whatsapp_sent_count),
+    })),
+    goals: (!goalsRes.error && Array.isArray(goalsRes.data) ? goalsRes.data : []).map((r) => ({
+      id: r.id,
+      title: r.title,
+      metric: r.metric || 'revenue',
+      period: r.period || 'weekly',
+      storeId: r.store_id || 'ALL',
+      targetAmount: num(r.target_amount),
+      currency: r.currency || 'XOF',
+      startDate: r.start_date || todayStr(),
+      reminders:
+        r.reminders && typeof r.reminders === 'object'
+          ? {
+              morning: r.reminders.morning !== false,
+              morningTime: r.reminders.morningTime || '08:00',
+              evening: r.reminders.evening !== false,
+              eveningTime: r.reminders.eveningTime || '19:00',
+            }
+          : { morning: true, morningTime: '08:00', evening: true, eveningTime: '19:00' },
+      active: r.active !== false,
+      createdAt: r.created_at,
     })),
   };
 }
@@ -671,6 +694,25 @@ export async function syncWorkspaceToCloud(userId, st) {
         if (error) console.warn('Sync shopify_orders ignorée:', error.message);
       }
     })(),
+    // Table Objectifs (tolérante si la migration SQL n'a pas encore été exécutée)
+    syncTable(
+      sb,
+      'goals',
+      userId,
+      (st.goals || []).map((g) => ({
+        id: g.id,
+        user_id: userId,
+        title: g.title,
+        metric: g.metric || 'revenue',
+        period: g.period || 'weekly',
+        store_id: g.storeId || 'ALL',
+        target_amount: num(g.targetAmount),
+        currency: g.currency || 'XOF',
+        start_date: g.startDate || todayStr(),
+        reminders: g.reminders || { morning: true, morningTime: '08:00', evening: true, eveningTime: '19:00' },
+        active: g.active !== false,
+      }))
+    ).catch((err) => console.warn('Sync goals ignorée:', err?.message)),
   ]);
 }
 

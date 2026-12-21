@@ -54,9 +54,22 @@ export const STATUS_TONE = {
 };
 
 export const ACCOUNT_TYPES = ['Espèces', 'Banque', 'Mobile Money', 'Caisse physique'];
-export const AD_PLATFORMS = ['Facebook Ads', 'TikTok Ads', 'Google Ads', 'Snapchat Ads', 'Instagram', 'Influenceur', 'Autre'];
 export const PAYMENT_STATUSES = ['Non payé', 'Partiel', 'Payé'];
 export const RECEIPT_STATUSES = ['En attente', 'Reçu'];
+
+export const GOAL_PERIODS = [
+  { id: 'daily', label: 'Journalier', shortLabel: 'Jour' },
+  { id: 'weekly', label: 'Hebdomadaire', shortLabel: 'Semaine' },
+  { id: 'monthly', label: 'Mensuel', shortLabel: 'Mois' },
+];
+
+export const GOAL_METRICS = [
+  { id: 'revenue', label: "Chiffre d'affaires brut (Ventes)", unit: 'currency', icon: 'wallet' },
+  { id: 'net_revenue', label: 'Montant encaissé net', unit: 'currency', icon: 'banknote' },
+  { id: 'shopify_revenue', label: 'CA Commandes Shopify (Temps réel)', unit: 'currency', icon: 'globe' },
+  { id: 'products_sold', label: 'Produits vendus', unit: 'count', icon: 'package' },
+  { id: 'shopify_orders', label: 'Commandes Shopify', unit: 'count', icon: 'shopping-cart' },
+];
 
 export const STOCK_MOVE_TYPES = {
   PURCHASE_IN: 'Entrée achat',
@@ -71,12 +84,12 @@ export const STOCK_MOVE_TYPES = {
 export const MODULES = [
   { id: 'dashboard', label: 'Tableau de bord', icon: 'layout-grid', group: 'Pilotage' },
   { id: 'stores', label: 'Boutiques', icon: 'store', group: 'Pilotage' },
+  { id: 'goals', label: 'Objectifs', icon: 'target', group: 'Pilotage' },
   { id: 'shopify', label: 'Commandes Shopify', icon: 'shopping-cart', group: 'Opérations' },
   { id: 'sales', label: 'Ventes', icon: 'shopping-bag', group: 'Opérations' },
   { id: 'stock', label: 'Stockage', icon: 'boxes', group: 'Opérations' },
   { id: 'purchases', label: 'Approvisionnement', icon: 'ship', group: 'Opérations' },
   { id: 'finance', label: 'Finances', icon: 'landmark', group: 'Finances' },
-  { id: 'ads', label: 'Publicité', icon: 'target', group: 'Finances' },
   { id: 'reports', label: 'Rapports', icon: 'chart-pie', group: 'Analyse' },
   { id: 'team', label: 'Paramètres & Équipe', icon: 'users-round', group: 'Administration', hiddenInNav: true },
 ];
@@ -105,7 +118,7 @@ const all = (v) => Object.fromEntries(MODULES.map((m) => [m.id, v]));
 export const ROLES_CONFIG = {
   'Administrateur': all(true),
   'Gestionnaire': { ...all(true), team: false },
-  'Comptable': { ...all(false), dashboard: true, sales: true, finance: true, ads: true, reports: true, purchases: true },
+  'Comptable': { ...all(false), dashboard: true, goals: true, sales: true, finance: true, reports: true, purchases: true },
   'Gestionnaire de stock': { ...all(false), dashboard: true, stock: true, purchases: true, sales: true, shopify: true, reports: true },
   'Livreur': { ...all(false), sales: true, shopify: true },
 };

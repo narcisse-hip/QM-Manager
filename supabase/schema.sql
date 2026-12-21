@@ -250,6 +250,22 @@ create table if not exists public.push_subscriptions (
   created_at timestamptz not null default now()
 );
 
+-- 18. Objectifs intelligents & Rappels (Journalier / Hebdomadaire / Mensuel)
+create table if not exists public.goals (
+  id text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  title text not null,
+  metric text not null default 'revenue',
+  period text not null default 'weekly',
+  store_id text not null default 'ALL',
+  target_amount numeric(14,2) not null default 0,
+  currency text not null default 'XOF',
+  start_date date not null default current_date,
+  reminders jsonb not null default '{"morning":true,"morningTime":"08:00","evening":true,"eveningTime":"19:00"}'::jsonb,
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
 -- ============================================================================
 -- ROW LEVEL SECURITY (Isolation stricte multi-tenant par utilisateur)
 -- ============================================================================
@@ -260,7 +276,7 @@ begin
   foreach tbl in array array[
     'workspaces','stores','products','sales','accounts','treasury_moves',
     'expenses','revenues','suppliers','purchases','stock_moves','ads',
-    'team_members','audit_logs','shopify_stores','shopify_orders','push_subscriptions'
+    'team_members','audit_logs','shopify_stores','shopify_orders','push_subscriptions','goals'
   ] loop
     execute format('alter table public.%I enable row level security;', tbl);
     execute format('drop policy if exists "Users manage own %s" on public.%I;', tbl, tbl);
@@ -279,6 +295,7 @@ create index if not exists idx_audit_user_ts on public.audit_logs(user_id, times
 create index if not exists idx_shopify_orders_user_date on public.shopify_orders(user_id, order_date desc);
 create index if not exists idx_shopify_stores_token on public.shopify_stores(webhook_token);
 create index if not exists idx_push_subs_user on public.push_subscriptions(user_id);
+create index if not exists idx_goals_user_active on public.goals(user_id, active);
 
 -- Privilèges PostgreSQL pour les utilisateurs connectés et le webhook serveur (service_role)
 grant usage on schema public to authenticated, service_role;

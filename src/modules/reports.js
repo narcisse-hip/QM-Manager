@@ -14,7 +14,7 @@ const REPORT_TYPES = [
   { id: 'expenses', label: 'Rapport des Dépenses' },
   { id: 'purchases', label: 'Rapport des Achats' },
   { id: 'stock', label: 'Rapport des Stocks' },
-  { id: 'ads', label: 'Rapport Publicité & ROAS' },
+  { id: 'goals', label: 'Rapport des Objectifs' },
 ];
 
 export function renderReports(container) {

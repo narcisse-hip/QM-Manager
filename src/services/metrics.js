@@ -7,7 +7,7 @@ import {
   matchesStore,
   toDisplay,
 } from '../core/store.js';
-import { div, num, round2 } from '../core/utils.js';
+import { convert, div, num, round2, toDateStr } from '../core/utils.js';
 
 const isAdCategory = (cat = '') => {
   const s = cat.toLowerCase();
@@ -219,7 +219,7 @@ export function computeStorePerformance() {
   });
 }
 
-/** Valorisation & performance catalogue produits (pour rapports & graphiques) */
+/** Valorisation & performance catalogue produits (basée sur les ventes réelles) */
 export function computeProductPerformance(metrics) {
   return metrics.filteredProducts
     .map((p) => {
@@ -227,31 +227,184 @@ export function computeProductPerformance(metrics) {
       const cur = store?.currency || 'XOF';
       const unitMargin = num(p.salePrice) - num(p.landedCost || p.purchasePrice);
       const potentialRev = round2(toDisplay(num(p.salePrice) * num(p.qtyAvailable), cur));
-      const adSpend = metrics.filteredAds
-        .filter((a) => a.productId === p.id)
-        .reduce((s, a) => s + toDisplay(a.spend, cur), 0);
-      const adSales = metrics.filteredAds
-        .filter((a) => a.productId === p.id)
-        .reduce((s, a) => s + num(a.attributedSales), 0);
-      const adRev = metrics.filteredAds
-        .filter((a) => a.productId === p.id)
-        .reduce((s, a) => s + toDisplay(a.attributedRevenue, cur), 0);
-      const cogs = round2(toDisplay(num(p.landedCost || p.purchasePrice) * adSales, cur));
-      const netAfterAds = round2(adRev - cogs - adSpend);
+      const productSales = (metrics.filteredSales || []).filter((s) => s.productId === p.id);
+      const qtySold = productSales.reduce((acc, s) => acc + num(s.productsSold), 0);
+      const revenue = productSales.reduce((acc, s) => acc + toDisplay(s.amountCollected, cur), 0);
+      const cogs = round2(toDisplay(num(p.landedCost || p.purchasePrice) * qtySold, cur));
 
       return {
         product: p,
         store,
         currency: cur,
-        qtySold: adSales,
-        revenue: round2(adRev),
+        qtySold,
+        revenue: round2(revenue),
         potentialRev,
         unitMargin: round2(unitMargin),
         cogs,
-        adSpend: round2(adSpend),
-        netAfterAds,
         marginPct: round2(div(unitMargin, p.salePrice) * 100),
       };
     })
     .sort((a, b) => b.revenue - a.revenue || b.potentialRev - a.potentialRev);
+}
+
+// =========================================================================
+// MOTEUR D'OBJECTIFS INTELLIGENTS (Journalier / Hebdomadaire / Mensuel)
+// =========================================================================
+export function getGoalPeriodRange(period = 'weekly', now = new Date()) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let start = new Date(today);
+  let end = new Date(today);
+  let periodLabel = '';
+  let daysTotal = 1;
+  let daysElapsed = 1;
+  let daysLeft = 1;
+  let timeLeftLabel = '';
+
+  if (period === 'daily') {
+    const hoursLeft = Math.max(1, 24 - now.getHours());
+    periodLabel = today.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short' });
+    daysTotal = 1;
+    daysElapsed = Math.max(0.05, Math.min(1, (now.getHours() + now.getMinutes() / 60) / 24));
+    daysLeft = 1;
+    timeLeftLabel = `${hoursLeft}h restante${hoursLeft > 1 ? 's' : ''}`;
+  } else if (period === 'monthly') {
+    start = new Date(today.getFullYear(), today.getMonth(), 1);
+    end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+    daysTotal = end.getDate();
+    daysElapsed = today.getDate();
+    daysLeft = Math.max(1, daysTotal - daysElapsed + 1);
+    const remainingAfterToday = Math.max(0, daysTotal - daysElapsed);
+    periodLabel = today.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    periodLabel = periodLabel.charAt(0).toUpperCase() + periodLabel.slice(1);
+    timeLeftLabel =
+      remainingAfterToday === 0
+        ? 'Dernier jour du mois'
+        : `${remainingAfterToday} j restant${remainingAfterToday > 1 ? 's' : ''}`;
+  } else {
+    // weekly : Lundi -> Dimanche
+    const dow = today.getDay(); // 0 = Dimanche, 1 = Lundi ...
+    const diffToMon = dow === 0 ? -6 : 1 - dow;
+    start = new Date(today);
+    start.setDate(today.getDate() + diffToMon);
+    end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    daysTotal = 7;
+    daysElapsed = Math.floor((today - start) / 86400000) + 1;
+    daysLeft = Math.max(1, 7 - daysElapsed + 1);
+    const remainingAfterToday = Math.max(0, 7 - daysElapsed);
+    const fmtShort = (d) => d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
+    periodLabel = `${fmtShort(start)} → ${fmtShort(end)}`;
+    timeLeftLabel =
+      remainingAfterToday === 0
+        ? 'Dernier jour de la semaine'
+        : `${remainingAfterToday} j restant${remainingAfterToday > 1 ? 's' : ''}`;
+  }
+
+  return {
+    startStr: toDateStr(start),
+    endStr: toDateStr(end),
+    periodLabel,
+    daysTotal,
+    daysElapsed,
+    daysLeft,
+    timeLeftLabel,
+  };
+}
+
+/** Calcule la progression temps réel d'un objectif à partir des ventes & commandes Shopify */
+export function computeGoalProgress(goal, customState = null, now = new Date()) {
+  const st = customState || getState();
+  const range = getGoalPeriodRange(goal.period || 'weekly', now);
+  const targetCurrency = goal.currency || 'XOF';
+  const target = Math.max(1, num(goal.targetAmount));
+  const metric = goal.metric || 'revenue';
+  const matchesTargetStore = (storeId) => {
+    if (!goal.storeId || goal.storeId === 'ALL') return true;
+    return storeId === goal.storeId;
+  };
+
+  let current = 0;
+  let entriesCount = 0;
+
+  if (metric === 'shopify_orders' || metric === 'shopify_revenue') {
+    const orders = (st.shopifyOrders || []).filter((o) => {
+      if (o.whatsappStatus === 'cancelled') return false;
+      const dStr = String(o.orderDate || '').slice(0, 10);
+      if (!dStr || dStr < range.startStr || dStr > range.endStr) return false;
+      return matchesTargetStore(o.storeId);
+    });
+    entriesCount = orders.length;
+    if (metric === 'shopify_orders') {
+      current = orders.length;
+    } else {
+      for (const o of orders) {
+        current += convert(num(o.totalPrice), o.currency || 'XOF', targetCurrency);
+      }
+    }
+  } else {
+    const sales = (st.sales || []).filter((s) => {
+      if (!s.date || s.date < range.startStr || s.date > range.endStr) return false;
+      return matchesTargetStore(s.storeId);
+    });
+    entriesCount = sales.length;
+    for (const s of sales) {
+      const store = (st.stores || []).find((x) => x.id === s.storeId);
+      const storeCur = store?.currency || 'XOF';
+      if (metric === 'revenue') {
+        current += convert(num(s.amountCollected), storeCur, targetCurrency);
+      } else if (metric === 'net_revenue') {
+        current += convert(num(s.amountCollected) - num(s.deliveryCost), storeCur, targetCurrency);
+      } else if (metric === 'products_sold') {
+        current += num(s.productsSold);
+      }
+    }
+  }
+
+  current = round2(current);
+  const progressPct = round2(div(current, target) * 100);
+  const clampedPct = Math.max(0, Math.min(100, progressPct));
+  const remaining = Math.max(0, round2(target - current));
+  const expectedPct = round2((range.daysElapsed / range.daysTotal) * 100);
+  const requiredPerDay = remaining > 0 ? round2(remaining / range.daysLeft) : 0;
+
+  let status;
+  if (current >= target) {
+    status = { id: 'achieved', label: 'Atteint', tone: 'success', color: '#10B981' };
+  } else if (progressPct >= expectedPct * 1.05 && progressPct > 0) {
+    status = { id: 'ahead', label: 'En avance', tone: 'success', color: '#10B981' };
+  } else if (progressPct >= expectedPct * 0.75) {
+    status = { id: 'on_track', label: 'En bonne voie', tone: 'primary', color: '#0095F6' };
+  } else if (progressPct >= expectedPct * 0.4 || range.daysElapsed <= 1) {
+    status = { id: 'behind', label: 'À accélérer', tone: 'warning', color: '#F59E0B' };
+  } else {
+    status = { id: 'critical', label: 'En retard', tone: 'danger', color: '#EF4444' };
+  }
+
+  const store = goal.storeId && goal.storeId !== 'ALL' ? (st.stores || []).find((s) => s.id === goal.storeId) : null;
+
+  return {
+    goal,
+    store,
+    storeName: store ? store.name : 'Toutes les boutiques',
+    metric,
+    currency: targetCurrency,
+    isCurrency: metric === 'revenue' || metric === 'net_revenue' || metric === 'shopify_revenue',
+    current,
+    target,
+    remaining,
+    progressPct,
+    clampedPct,
+    expectedPct,
+    requiredPerDay,
+    entriesCount,
+    status,
+    ...range,
+  };
+}
+
+export function computeAllGoalsProgress(onlyActive = false) {
+  const st = getState();
+  const list = Array.isArray(st.goals) ? st.goals : [];
+  const filtered = onlyActive ? list.filter((g) => g.active !== false) : list;
+  return filtered.map((g) => computeGoalProgress(g, st));
 }
