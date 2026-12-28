@@ -381,8 +381,8 @@ function renderSegmentedGauge(marginPct = 0, isNegative = false) {
       fill = isDark ? 'rgba(14, 165, 233, 0.24)' : '#BAE6FD';
     }
     segments.push(
-      `<g transform="translate(150, 152) rotate(${deg.toFixed(2)})">
-        <rect x="-9" y="-138" width="18" height="38" rx="6" fill="${fill}" />
+      `<g transform="translate(150, 148) rotate(${deg.toFixed(2)})">
+        <rect x="-8" y="-136" width="16" height="34" rx="5.5" fill="${fill}" />
       </g>`
     );
   }
@@ -390,7 +390,7 @@ function renderSegmentedGauge(marginPct = 0, isNegative = false) {
   const labelVal = pct(marginPct, 1);
   return `
     <div class="seg-gauge-wrap">
-      <svg class="seg-gauge-svg" viewBox="0 0 300 166" aria-label="Rentabilité nette ${labelVal}">
+      <svg class="seg-gauge-svg" viewBox="0 0 300 156" aria-label="Rentabilité nette ${labelVal}">
         ${segments.join('')}
       </svg>
       <div class="seg-gauge-center">

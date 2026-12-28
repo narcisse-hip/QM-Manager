@@ -467,7 +467,7 @@ html.dark .topbar { background: rgba(17, 26, 44, 0.92); }
 .arrow-btn svg { width: 15px; height: 15px; }
 
 /* Grids */
-.grid-bento-hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr) minmax(0, 1.25fr); gap: 18px; }
+.grid-bento-hero { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .grid-bento-mid { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr); gap: 18px; align-items: start; }
 .card { min-width: 0; }
 .grid-kpi-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
@@ -2913,8 +2913,11 @@ html.dark .dash-goal-item {
 .seg-gauge-wrap {
   position: relative;
   width: 100%;
-  max-width: 310px;
-  margin: 4px auto 8px;
+  max-width: 300px;
+  margin: 4px auto 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 .seg-gauge-svg {
   width: 100%;
@@ -2923,27 +2926,26 @@ html.dark .dash-goal-item {
   overflow: visible;
 }
 .seg-gauge-center {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 8px;
+  position: relative;
+  margin-top: -32px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
+  text-align: center;
   pointer-events: none;
 }
 .seg-gauge-val {
-  font-size: 32px;
+  font-size: clamp(24px, 2.2vw, 30px);
   font-weight: 800;
-  line-height: 1.05;
+  line-height: 1.08;
   letter-spacing: -0.03em;
   color: var(--text-primary);
 }
 .seg-gauge-lbl {
   font-size: 12.5px;
   color: var(--text-muted);
-  margin-top: 4px;
+  margin-top: 3px;
   font-weight: 500;
 }
 
