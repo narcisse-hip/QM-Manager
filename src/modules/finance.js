@@ -5,9 +5,11 @@ import { esc, fmtDate, money, num, pct, todayStr } from '../core/utils.js';
 import { badge, closeModal, confirmDialog, emptyState, icon, kpiCard, openModal, showToast } from '../layout/ui.js';
 import { computeMetrics } from '../services/metrics.js';
 import {
+  addTreasuryFunds,
   deleteAccount,
   deleteExpense,
   deleteRevenue,
+  deleteTreasuryFundMove,
   resetTreasuryToZero,
   saveAccount,
   saveExpense,
@@ -37,6 +39,7 @@ export function renderFinance(container) {
         <button class="tab-btn ${tab === 'treasury' ? 'active' : ''}" data-tab="treasury">Trésorerie</button>
       </div>
       <div class="toolbar-group">
+        <button class="btn btn-secondary" id="btn-add-funds-top" title="Injecter des fonds externes sans impacter la rentabilité">${icon('wallet')} Apport trésorerie</button>
         <button class="btn btn-secondary" id="btn-new-revenue">${icon('plus-circle')} Recette / Avoir</button>
         <button class="btn btn-primary" id="btn-new-expense">${icon('minus-circle')} Nouvelle dépense</button>
       </div>
@@ -61,6 +64,8 @@ export function renderFinance(container) {
   );
   container.querySelector('#btn-new-expense')?.addEventListener('click', () => openExpenseModal());
   container.querySelector('#btn-new-revenue')?.addEventListener('click', () => openRevenueModal());
+  container.querySelector('#btn-add-funds-top')?.addEventListener('click', () => openAddFundsModal());
+  container.querySelector('#btn-add-funds')?.addEventListener('click', () => openAddFundsModal());
   container.querySelector('#btn-new-account')?.addEventListener('click', () => openAccountModal());
   container.querySelector('#btn-transfer-acc')?.addEventListener('click', () => openTransferAccountModal());
   container.querySelector('#btn-reset-treasury')?.addEventListener('click', () => {
@@ -89,6 +94,20 @@ export function renderFinance(container) {
         onConfirm: () => {
           deleteAccount(acc.id);
           showToast('Compte supprimé', 'warning');
+        },
+      });
+    })
+  );
+  container.querySelectorAll('[data-del-fund]').forEach((b) =>
+    b.addEventListener('click', () => {
+      confirmDialog({
+        title: 'Supprimer cet apport de fonds ?',
+        message: 'Le montant sera automatiquement déduit de votre solde de trésorerie.',
+        confirmLabel: 'Supprimer',
+        danger: true,
+        onConfirm: () => {
+          deleteTreasuryFundMove(b.dataset.delFund);
+          showToast('Apport de fonds supprimé', 'warning');
         },
       });
     })
@@ -232,14 +251,19 @@ function renderRevenuesTable(revenues) {
 
 function renderTreasury(st) {
   const mainAcc = st.accounts[0];
+  const totalInjected = (st.treasuryMoves || [])
+    .filter((tm) => tm.type === 'Apport de fonds')
+    .reduce((acc, tm) => acc + num(tm.amount), 0);
+
   return `
     <div style="display:flex;flex-direction:column;gap:16px">
       <div class="toolbar">
         <div>
           <h3 class="card-title">Compte Unique — Banque Principale</h3>
-          <div class="card-sub">Toutes vos ventes nettes (après livraison), recettes et dépenses sont centralisées sur ce compte.</div>
+          <div class="card-sub">Toutes vos ventes nettes (après livraison), recettes, dépenses et apports externes sont centralisés ici.</div>
         </div>
         <div class="toolbar-group">
+          <button class="btn btn-primary btn-sm" id="btn-add-funds">${icon('plus-circle')} Ajouter des fonds</button>
           ${mainAcc ? `<button class="btn btn-secondary btn-sm" data-edit-acc="${mainAcc.id}">${icon('pencil')} Modifier le solde</button>` : ''}
           <button class="btn btn-secondary btn-sm text-danger" id="btn-reset-treasury">${icon('rotate-ccw')} Remettre à 0</button>
         </div>
@@ -248,13 +272,23 @@ function renderTreasury(st) {
       ${
         mainAcc
           ? `
-        <div class="kpi-card" style="max-width:420px">
-          <div class="kpi-top">
-            <span class="kpi-label">Compte Principal (${esc(mainAcc.currency)})</span>
-            <div class="kpi-icon tone-primary">${icon('landmark')}</div>
+        <div class="grid-2" style="max-width:780px">
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Compte Principal (${esc(mainAcc.currency)})</span>
+              <div class="kpi-icon tone-primary">${icon('landmark')}</div>
+            </div>
+            <div class="kpi-value num" style="font-size:26px">${money(mainAcc.balance, mainAcc.currency)}</div>
+            <div class="kpi-sub">${esc(mainAcc.name)}</div>
           </div>
-          <div class="kpi-value num" style="font-size:26px">${money(mainAcc.balance, mainAcc.currency)}</div>
-          <div class="kpi-sub">${esc(mainAcc.name)}</div>
+          <div class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-label">Fonds ajoutés (hors rentabilité)</span>
+              <div class="kpi-icon tone-violet">${icon('piggy-bank')}</div>
+            </div>
+            <div class="kpi-value num" style="font-size:24px">${money(totalInjected, mainAcc.currency)}</div>
+            <div class="kpi-sub">Apports externes non comptés dans le bénéfice net</div>
+          </div>
         </div>
       `
           : ''
@@ -270,25 +304,40 @@ function renderTreasury(st) {
                 <th>Compte(s)</th>
                 <th class="text-right">Montant</th>
                 <th>Note</th>
+                <th class="text-right">Action</th>
               </tr>
             </thead>
             <tbody>
               ${
                 st.treasuryMoves.length === 0
-                  ? `<tr><td colspan="5" style="text-align:center;padding:28px;color:var(--text-muted)">Aucun mouvement enregistré.</td></tr>`
+                  ? `<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--text-muted)">Aucun mouvement enregistré.</td></tr>`
                   : st.treasuryMoves
                       .slice(0, 50)
                       .map((tm) => {
                         const acc = getAccount(tm.accountId);
                         const toAcc = tm.toAccountId ? getAccount(tm.toAccountId) : null;
-                        const tone = tm.type === 'Entrée' ? 'success' : tm.type === 'Sortie' ? 'danger' : 'info';
+                        const tone =
+                          tm.type === 'Apport de fonds'
+                            ? 'violet'
+                            : tm.type === 'Entrée'
+                              ? 'success'
+                              : tm.type === 'Sortie'
+                                ? 'danger'
+                                : 'info';
                         return `
                         <tr>
                           <td data-label="Date" style="font-size:12.5px">${fmtDate(tm.date)}</td>
                           <td data-label="Type">${badge(tm.type, tone)}</td>
                           <td data-label="Compte" style="font-weight:500">${esc(acc?.name || '—')}${toAcc ? ` → ${esc(toAcc.name)}` : ''}</td>
-                          <td data-label="Montant" class="text-right num" style="font-weight:700">${money(tm.amount, acc?.currency || 'XOF')}</td>
+                          <td data-label="Montant" class="text-right num ${tm.type === 'Sortie' ? 'text-danger' : 'text-success'}" style="font-weight:700">${tm.type === 'Sortie' ? '−' : '+'}${money(tm.amount, acc?.currency || 'XOF')}</td>
                           <td data-label="Note" class="text-muted" style="font-size:12.5px">${esc(tm.note || '—')}</td>
+                          <td data-label="Action" class="text-right cell-actions">
+                            ${
+                              tm.type === 'Apport de fonds'
+                                ? `<button class="btn btn-ghost btn-icon text-danger" data-del-fund="${tm.id}" title="Supprimer cet apport" aria-label="Supprimer">${icon('trash-2')}</button>`
+                                : `<span class="text-muted" style="font-size:12px">—</span>`
+                            }
+                          </td>
                         </tr>
                       `;
                       })
@@ -300,6 +349,65 @@ function renderTreasury(st) {
       </div>
     </div>
   `;
+}
+
+export function openAddFundsModal() {
+  const st = getState();
+  openModal(
+    'Ajouter des fonds en trésorerie',
+    `
+      <form id="add-funds-form" style="display:flex;flex-direction:column;gap:14px">
+        <div style="padding:12px 14px;border-radius:12px;background:var(--violet-soft);color:var(--violet);font-size:12.5px;line-height:1.5">
+          <strong>Hors rentabilité :</strong> cette somme crédite directement votre trésorerie disponible sans être comptabilisée comme recette ni dans le bénéfice net.
+        </div>
+        <div class="grid-form-2">
+          <div>
+            <label class="field-label">Compte crédité *</label>
+            <select required name="accountId" class="select">
+              ${st.accounts.map((a) => `<option value="${a.id}">${esc(a.name)} (${money(a.balance, a.currency)})</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="field-label">Date *</label>
+            <input required type="date" name="date" class="input" value="${todayStr()}" />
+          </div>
+          <div>
+            <label class="field-label">Montant à ajouter *</label>
+            <input required type="number" min="1" step="any" name="amount" class="input" placeholder="Ex : 250000" />
+          </div>
+          <div>
+            <label class="field-label">Origine des fonds</label>
+            <select name="source" class="select">
+              <option value="Fonds externes / Hors app">Fonds externes / Hors app</option>
+              <option value="Apport personnel">Apport personnel</option>
+              <option value="Capital / Réserve">Capital / Réserve</option>
+              <option value="Encaissement antérieur">Encaissement antérieur</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="field-label">Note / Détail (optionnel)</label>
+          <input name="note" class="input" placeholder="Ex : Ventes encaissées avant l’application, dépôt espèces..." />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal>Annuler</button>
+          <button type="submit" class="btn btn-primary">Ajouter à la trésorerie</button>
+        </div>
+      </form>
+    `,
+    (root) => {
+      root.querySelector('#add-funds-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        try {
+          addTreasuryFunds(Object.fromEntries(new FormData(e.target).entries()));
+          closeModal();
+          showToast('Fonds ajoutés à la trésorerie (hors rentabilité)', 'success');
+        } catch (err) {
+          showToast(err?.message || 'Erreur lors de l’ajout des fonds', 'error');
+        }
+      });
+    }
+  );
 }
 
 export function openExpenseModal() {

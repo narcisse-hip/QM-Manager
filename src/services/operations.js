@@ -753,6 +753,37 @@ export function resetTreasuryToZero() {
   });
 }
 
+export function addTreasuryFunds({ accountId, amount, date, source, note }) {
+  const amt = round2(num(amount));
+  if (amt <= 0) throw new Error('Le montant doit être strictement positif.');
+  commit('Trésorerie', 'Apport de fonds', `${source || 'Apport externe'} — ${amt}`, (st) => {
+    const acc = st.accounts.find((a) => a.id === accountId) || st.accounts[0];
+    if (!acc) throw new Error('Compte de trésorerie introuvable.');
+    acc.balance = round2(num(acc.balance) + amt);
+    const label = [source?.trim() || 'Apport de fonds externe', note?.trim()].filter(Boolean).join(' — ');
+    st.treasuryMoves.unshift({
+      id: uid('tm'),
+      date: date || todayStr(),
+      type: 'Apport de fonds',
+      accountId: acc.id,
+      amount: amt,
+      note: `${label} (hors rentabilité)`,
+    });
+  });
+}
+
+export function deleteTreasuryFundMove(moveId) {
+  commit('Trésorerie', 'Suppression apport', `Mouvement #${moveId}`, (st) => {
+    const tm = (st.treasuryMoves || []).find((x) => x.id === moveId);
+    if (!tm || tm.type !== 'Apport de fonds') return;
+    const acc = st.accounts.find((a) => a.id === tm.accountId) || st.accounts[0];
+    if (acc) {
+      acc.balance = round2(num(acc.balance) - num(tm.amount));
+    }
+    st.treasuryMoves = st.treasuryMoves.filter((x) => x.id !== moveId);
+  });
+}
+
 export function transferBetweenAccounts({ fromId, toId, amount, date, note }) {
   const amt = round2(num(amount));
   if (fromId === toId) throw new Error('Les comptes source et destination doivent être différents.');

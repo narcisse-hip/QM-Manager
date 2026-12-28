@@ -2,13 +2,12 @@
 import { getDisplayCurrency, getProduct, getState, getStore, notify, ui } from '../core/store.js';
 import { esc, fmtDate, int, money, num, round2, todayStr } from '../core/utils.js';
 import { badge, closeModal, confirmDialog, emptyState, icon, kpiCard, openModal, showToast } from '../layout/ui.js';
-import { computeMetrics, computeStorePerformance } from '../services/metrics.js';
+import { computeMetrics } from '../services/metrics.js';
 import { deleteSaleReport, saveSaleReport } from '../services/operations.js';
 
 export function renderSales(container) {
   const m = computeMetrics();
   const cur = getDisplayCurrency();
-  const storeSummaries = computeStorePerformance();
 
   let sales = [...m.filteredSales].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   if (ui.searchQuery) {
@@ -57,58 +56,6 @@ export function renderSales(container) {
       })}
     </div>
 
-    <!-- Résumé des ventes par boutique -->
-    <div class="card card-pad">
-      <div class="toolbar" style="margin-bottom:16px">
-        <div>
-          <h2 class="card-title">Résumé des Ventes par Boutique</h2>
-          <div class="card-sub">Synthèse consolidée sur la période sélectionnée (WhatsApp, COD & ventes directes)</div>
-        </div>
-        <button class="btn btn-primary" id="btn-new-sale">${icon('plus')} Ajouter un rapport du jour</button>
-      </div>
-
-      ${
-        storeSummaries.length === 0
-          ? emptyState({
-              iconName: 'store',
-              title: 'Aucune boutique configurée',
-              subtitle: 'Créez d’abord une boutique pour enregistrer vos rapports journaliers de vente.',
-            })
-          : `<div class="grid-kpi-4">
-              ${storeSummaries
-                .map(
-                  (s) => `
-                <div style="border:1px solid var(--border);border-radius:16px;padding:16px;background:var(--bg-hover);display:flex;flex-direction:column;gap:12px">
-                  <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
-                    <div style="min-width:0">
-                      <div style="font-weight:700;font-size:14.5px;line-height:1.3;word-break:break-word">${esc(s.store.name)}</div>
-                      <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">${int(s.reportsCount)} jour(s) • ${int(s.productsSold)} vendu(s)</div>
-                    </div>
-                    ${badge(s.store.currency, 'neutral')}
-                  </div>
-
-                  <div style="display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px solid var(--border);font-size:12.5px">
-                    <div style="display:flex;justify-content:space-between">
-                      <span class="text-muted">Encaissé</span>
-                      <strong class="num">${money(s.caNative, s.store.currency)}</strong>
-                    </div>
-                    <div style="display:flex;justify-content:space-between">
-                      <span class="text-muted">Livraison</span>
-                      <span class="num text-warning" style="font-weight:600">−${money(s.deliveryNative, s.store.currency)}</span>
-                    </div>
-                    <div style="display:flex;justify-content:space-between;padding-top:6px;border-top:1px dashed var(--border);font-size:13.5px">
-                      <span style="font-weight:600">Montant restant</span>
-                      <strong class="num text-success">${money(s.remainingNative, s.store.currency)}</strong>
-                    </div>
-                  </div>
-                </div>
-              `
-                )
-                .join('')}
-            </div>`
-      }
-    </div>
-
     <!-- Barre de recherche + Journal des rapports journaliers -->
     <div class="card">
       <div class="card-header">
@@ -118,6 +65,7 @@ export function renderSales(container) {
         </div>
         <div class="toolbar-group">
           <input type="search" id="sales-search" class="input select-compact" placeholder="Rechercher date, boutique, note..." value="${esc(ui.searchQuery)}" />
+          <button class="btn btn-primary" id="btn-new-sale">${icon('plus')} Ajouter un rapport du jour</button>
         </div>
       </div>
 
