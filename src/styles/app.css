@@ -2881,6 +2881,81 @@ html.dark .dash-goal-item {
   }
 }
 
+/* ==========================================================================
+   AMÉLIORATIONS TABLEAU DE BORD : SALUTATION, BARRES CAPSULES & JAUGE SEGMENTÉE
+   ========================================================================== */
+.dash-welcome-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dash-welcome-title {
+  margin: 0;
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: var(--text-primary);
+}
+.dash-welcome-sub {
+  font-size: 14.5px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.dash-capsule-box {
+  position: relative;
+  height: 170px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.seg-gauge-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 256px;
+  margin: 6px auto 10px;
+}
+.seg-gauge-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+.seg-gauge-center {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+.seg-gauge-val {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+}
+.seg-gauge-lbl {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 3px;
+  font-weight: 500;
+}
+
+@media (max-width: 767px) {
+  .dash-welcome-title {
+    font-size: 26px;
+  }
+  .dash-capsule-box {
+    height: 165px;
+  }
+}
+
 /* Accessibilité : respecter prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

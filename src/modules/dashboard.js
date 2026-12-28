@@ -36,7 +36,7 @@ export function renderDashboard(container) {
     {
       iconName: 'shopping-bag',
       tone: 'primary',
-      title: `Saisir le rapport de vente du jour`,
+      title: `Rapport de vente du jour`,
       sub: `${int(m.salesReportsCount)} rapport(s) • ${int(m.totalProductsSold)} produit(s) vendu(s)`,
       cta: 'Ajouter',
       ctaClass: 'btn-primary',
@@ -81,11 +81,12 @@ export function renderDashboard(container) {
   const netMarginClamped = Math.max(0, Math.min(100, m.netMarginPct));
 
   container.innerHTML = `
-    <div style="font-size:14.5px;color:var(--text-secondary);font-weight:500">
-      Bonjour <strong style="color:var(--text-primary)">${esc(firstName)}</strong>, voici la situation en temps réel de vos boutiques.
+    <div class="dash-welcome-block">
+      <h2 class="dash-welcome-title">Bonjour ${esc(firstName)}</h2>
+      <div class="dash-welcome-sub">Voici la situation en temps réel de vos boutiques.</div>
     </div>
 
-    <!-- LIGNE 1 : BENTO HERO 3 COLONNES (Style Oskool : Barres | Anneau Progression | À suivre) -->
+    <!-- LIGNE 1 : BENTO HERO 3 COLONNES (Barres capsules | Jauge segmentée Rentabilité | Actions prioritaires) -->
     <div class="grid-bento-hero">
       <!-- Carte 1 : Montant encaissé (affiche le montant net après déduction livraison) -->
       <div class="card card-pad" style="display:flex;flex-direction:column;justify-content:space-between">
@@ -94,27 +95,21 @@ export function renderDashboard(container) {
             <h3 class="card-title">Montant encaissé</h3>
             ${arrowBtn('data-go="sales"', 'Voir les ventes')}
           </div>
-          <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:10px">
             <span class="font-display num" style="font-size:26px;font-weight:800;color:var(--text-primary)">${money(m.totalRemainingSales, cur)}</span>
             <span style="font-size:12.5px;color:var(--text-muted)">${int(m.totalProductsSold)} produit(s) vendu(s) • Net après livraison</span>
           </div>
         </div>
-        <div class="chart-box-sm"><canvas id="chart-ca-bars"></canvas></div>
+        <div class="dash-capsule-box"><canvas id="chart-ca-bars"></canvas></div>
       </div>
 
-      <!-- Carte 2 : Rentabilité Nette (Anneau circulaire Oskool) -->
+      <!-- Carte 2 : Rentabilité Nette (Jauge semi-circulaire segmentée) -->
       <div class="card card-pad" style="display:flex;flex-direction:column;justify-content:space-between;text-align:center">
         <div class="bento-head" style="text-align:left">
           <h3 class="card-title">Rentabilité nette</h3>
           ${arrowBtn('data-go="reports"', 'Voir le compte de résultat')}
         </div>
-        <div class="ring-wrap">
-          <canvas id="chart-margin-ring"></canvas>
-          <div class="ring-center">
-            <div class="font-display num" style="font-size:26px;font-weight:800;color:var(--text-primary)">${pct(m.netMarginPct, 0)}</div>
-            <div style="font-size:11.5px;color:var(--text-muted)">de marge nette</div>
-          </div>
-        </div>
+        ${renderSegmentedGauge(m.netMarginPct, m.netProfitRealized < 0)}
         <div style="font-size:13px;color:var(--text-secondary)">
           Bénéfice net : <strong class="num ${m.netProfitRealized >= 0 ? 'text-success' : 'text-danger'}">${money(m.netProfitRealized, cur, { sign: true })}</strong>
           <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Marge brute : ${money(m.grossMargin, cur)}</div>
@@ -355,18 +350,103 @@ export function renderDashboard(container) {
   mountCharts(m, prodPerf, netMarginClamped);
 }
 
-function mountCharts(m, prodPerf, netMarginClamped) {
+function renderSegmentedGauge(marginPct = 0, isNegative = false) {
+  const isDark = ui.theme === 'dark';
+  const clamped = Math.max(0, Math.min(100, Number(marginPct) || 0));
+  const totalSegs = 12;
+  const filledFloat = (clamped / 100) * totalSegs;
+  const filledFull = Math.floor(filledFloat);
+  const partialFrac = filledFloat - filledFull;
+
+  // Deuxième couleur officielle QM Manager : Or (#F5B400)
+  const activeColor = isNegative ? '#EF4444' : '#F5B400';
+  const midColor = isNegative ? 'rgba(239, 68, 68, 0.55)' : isDark ? 'rgba(245, 180, 0, 0.48)' : '#FDE047';
+  const inactiveColor = isNegative
+    ? isDark
+      ? 'rgba(239, 68, 68, 0.14)'
+      : '#FEE2E2'
+    : isDark
+      ? 'rgba(245, 180, 0, 0.13)'
+      : '#FEF3C7';
+
+  const segments = [];
+  for (let i = 0; i < totalSegs; i += 1) {
+    const deg = -82 + (i / (totalSegs - 1)) * 164;
+    let fill = inactiveColor;
+    if (i < filledFull) {
+      fill = activeColor;
+    } else if (i === filledFull && partialFrac >= 0.25) {
+      fill = midColor;
+    } else if (i === filledFull + 1 && clamped > 0 && clamped < 100) {
+      fill = isDark ? 'rgba(245, 180, 0, 0.24)' : '#FDE68A';
+    }
+    segments.push(
+      `<g transform="translate(120, 120) rotate(${deg.toFixed(2)})">
+        <rect x="-7.5" y="-102" width="15" height="33" rx="4.8" fill="${fill}" />
+      </g>`
+    );
+  }
+
+  const labelVal = pct(marginPct, 1);
+  return `
+    <div class="seg-gauge-wrap">
+      <svg class="seg-gauge-svg" viewBox="0 0 240 132" aria-label="Rentabilité nette ${labelVal}">
+        ${segments.join('')}
+      </svg>
+      <div class="seg-gauge-center">
+        <div class="font-display num seg-gauge-val">${labelVal}</div>
+        <div class="seg-gauge-lbl">de marge nette</div>
+      </div>
+    </div>
+  `;
+}
+
+function buildWeekdayCapsuleSeries(ts) {
+  const dayNames = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+  const weekOrder = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+  if (!ts.labels.length) {
+    return { labels: weekOrder, values: [0, 0, 0, 0, 0, 0] };
+  }
+  // Si au plus 7 jours dans la série, on affiche les jours de la semaine (Lun -> Dim) ou les 6 derniers jours
+  const recentCount = Math.min(7, ts.labels.length);
+  const startIdx = ts.labels.length - recentCount;
+  const labels = [];
+  const values = [];
+  for (let i = startIdx; i < ts.labels.length; i += 1) {
+    const d = new Date(`${ts.labels[i]}T00:00:00`);
+    labels.push(isNaN(d) ? ts.labels[i].slice(5) : dayNames[d.getDay()]);
+    values.push(ts.ca[i] || 0);
+  }
+  // Si moins de 6 barres, complète avec les jours de la semaine pour un rendu équilibré Lun → Sam
+  if (labels.length < 6) {
+    const byDay = Object.fromEntries(weekOrder.map((d) => [d, 0]));
+    ts.labels.forEach((iso, idx) => {
+      const d = new Date(`${iso}T00:00:00`);
+      const name = isNaN(d) ? '' : dayNames[d.getDay()];
+      if (name in byDay) byDay[name] += ts.ca[idx] || 0;
+      else if (name === 'Dim') {
+        if (!('Dim' in byDay)) byDay.Dim = 0;
+        byDay.Dim += ts.ca[idx] || 0;
+      }
+    });
+    const keys = Object.keys(byDay);
+    return { labels: keys, values: keys.map((k) => byDay[k]) };
+  }
+  return { labels, values };
+}
+
+function mountCharts(m, prodPerf) {
   const isDark = ui.theme === 'dark';
   const gridColor = isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.05)';
   const tickColor = isDark ? '#94A3B8' : '#7C8B9E';
   const ts = computeTimeSeries(m);
 
-  // 1. Mini barres capsules style Oskool (CA par date)
+  // 1. Barres capsules épaisses (Lun → Sam) pour Montant encaissé
   const caBarsCtx = document.getElementById('chart-ca-bars');
   if (caBarsCtx) {
-    const labels = ts.labels.length ? ts.labels.map((d) => d.slice(5)) : ['—'];
-    const values = ts.labels.length ? ts.ca : [0];
-    const maxIdx = values.indexOf(Math.max(...values));
+    const { labels, values } = buildWeekdayCapsuleSeries(ts);
+    const maxVal = Math.max(...values, 0);
+    const maxIdx = values.indexOf(maxVal);
     chartInstances.caBars = new Chart(caBarsCtx, {
       type: 'bar',
       data: {
@@ -375,45 +455,31 @@ function mountCharts(m, prodPerf, netMarginClamped) {
           {
             label: 'CA',
             data: values,
-            backgroundColor: values.map((_, i) => (i === maxIdx ? '#0099FF' : isDark ? 'rgba(14,165,233,0.35)' : '#BAE6FD')),
+            backgroundColor: values.map((v, i) =>
+              i === maxIdx && maxVal > 0 ? '#0095F6' : isDark ? 'rgba(14, 165, 233, 0.34)' : '#93C5FD'
+            ),
             borderRadius: 99,
             borderSkipped: false,
-            maxBarThickness: 16,
+            maxBarThickness: 28,
+            minBarLength: 6,
           },
         ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
+        plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
         scales: {
-          x: { grid: { display: false }, border: { display: false }, ticks: { color: tickColor, font: { size: 11 } } },
-          y: { display: false, beginAtZero: true },
-        },
-      },
-    });
-  }
-
-  // 2. Anneau circulaire Rentabilité Nette style Oskool
-  const ringCtx = document.getElementById('chart-margin-ring');
-  if (ringCtx) {
-    chartInstances.ring = new Chart(ringCtx, {
-      type: 'doughnut',
-      data: {
-        datasets: [
-          {
-            data: [netMarginClamped, Math.max(0, 100 - netMarginClamped)],
-            backgroundColor: [m.netProfitRealized >= 0 ? '#0099FF' : '#EF4444', isDark ? 'rgba(255, 255, 255, 0.09)' : '#EEF2F7'],
-            borderWidth: 0,
-            borderRadius: 20,
+          x: {
+            grid: { display: false },
+            border: { display: false },
+            ticks: { color: tickColor, font: { size: 11.5, weight: 600 } },
           },
-        ],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: '78%',
-        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+          y: {
+            display: false,
+            beginAtZero: true,
+          },
+        },
       },
     });
   }
