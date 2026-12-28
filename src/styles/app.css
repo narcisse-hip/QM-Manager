@@ -2902,6 +2902,9 @@ html.dark .dash-goal-item {
   line-height: 1.15;
   color: var(--text-primary);
 }
+.dash-welcome-name {
+  color: var(--primary);
+}
 .dash-welcome-sub {
   font-size: 14.5px;
   color: var(--text-secondary);

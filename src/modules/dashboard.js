@@ -82,7 +82,7 @@ export function renderDashboard(container) {
 
   container.innerHTML = `
     <div class="dash-welcome-block">
-      <h2 class="dash-welcome-title">Bonjour ${esc(firstName)}</h2>
+      <h2 class="dash-welcome-title">Bonjour <span class="dash-welcome-name">${esc(firstName)}</span></h2>
       <div class="dash-welcome-sub">Voici la situation en temps réel de vos boutiques.</div>
     </div>
 
