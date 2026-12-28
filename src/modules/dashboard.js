@@ -58,8 +58,8 @@ export function renderDashboard(container) {
     priorityItems.push({
       iconName: 'truck',
       tone: 'info',
-      title: `Frais de livraison cumulés`,
-      sub: `${money(m.totalDeliveryFees, cur)} déduits sur ${money(m.caEncaisse, cur)} encaissés`,
+      title: `Frais de livraison`,
+      sub: `${money(m.totalDeliveryFees, cur)} déduits`,
       cta: 'Voir ventes',
       ctaClass: 'btn-outline-primary',
       target: 'sales',
@@ -358,16 +358,16 @@ function renderSegmentedGauge(marginPct = 0, isNegative = false) {
   const filledFull = Math.floor(filledFloat);
   const partialFrac = filledFloat - filledFull;
 
-  // Deuxième couleur officielle QM Manager : Or (#F5B400)
-  const activeColor = isNegative ? '#EF4444' : '#F5B400';
-  const midColor = isNegative ? 'rgba(239, 68, 68, 0.55)' : isDark ? 'rgba(245, 180, 0, 0.48)' : '#FDE047';
+  // Couleur principale QM Manager : Bleu (#0095F6)
+  const activeColor = isNegative ? '#EF4444' : '#0095F6';
+  const midColor = isNegative ? 'rgba(239, 68, 68, 0.55)' : isDark ? 'rgba(14, 165, 233, 0.52)' : '#60A5FA';
   const inactiveColor = isNegative
     ? isDark
       ? 'rgba(239, 68, 68, 0.14)'
       : '#FEE2E2'
     : isDark
-      ? 'rgba(245, 180, 0, 0.13)'
-      : '#FEF3C7';
+      ? 'rgba(14, 165, 233, 0.14)'
+      : '#E0F2FE';
 
   const segments = [];
   for (let i = 0; i < totalSegs; i += 1) {
@@ -378,11 +378,11 @@ function renderSegmentedGauge(marginPct = 0, isNegative = false) {
     } else if (i === filledFull && partialFrac >= 0.25) {
       fill = midColor;
     } else if (i === filledFull + 1 && clamped > 0 && clamped < 100) {
-      fill = isDark ? 'rgba(245, 180, 0, 0.24)' : '#FDE68A';
+      fill = isDark ? 'rgba(14, 165, 233, 0.24)' : '#BAE6FD';
     }
     segments.push(
-      `<g transform="translate(120, 120) rotate(${deg.toFixed(2)})">
-        <rect x="-7.5" y="-102" width="15" height="33" rx="4.8" fill="${fill}" />
+      `<g transform="translate(150, 152) rotate(${deg.toFixed(2)})">
+        <rect x="-9" y="-138" width="18" height="38" rx="6" fill="${fill}" />
       </g>`
     );
   }
@@ -390,7 +390,7 @@ function renderSegmentedGauge(marginPct = 0, isNegative = false) {
   const labelVal = pct(marginPct, 1);
   return `
     <div class="seg-gauge-wrap">
-      <svg class="seg-gauge-svg" viewBox="0 0 240 132" aria-label="Rentabilité nette ${labelVal}">
+      <svg class="seg-gauge-svg" viewBox="0 0 300 166" aria-label="Rentabilité nette ${labelVal}">
         ${segments.join('')}
       </svg>
       <div class="seg-gauge-center">
@@ -403,34 +403,24 @@ function renderSegmentedGauge(marginPct = 0, isNegative = false) {
 
 function buildWeekdayCapsuleSeries(ts) {
   const dayNames = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
-  const weekOrder = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
-  if (!ts.labels.length) {
-    return { labels: weekOrder, values: [0, 0, 0, 0, 0, 0] };
-  }
-  // Si au plus 7 jours dans la série, on affiche les jours de la semaine (Lun -> Dim) ou les 6 derniers jours
-  const recentCount = Math.min(7, ts.labels.length);
-  const startIdx = ts.labels.length - recentCount;
+  const pad = (n) => String(n).padStart(2, '0');
+  const toIso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+  const caByDate = new Map();
+  ts.labels.forEach((iso, idx) => {
+    caByDate.set(iso, (caByDate.get(iso) || 0) + (ts.ca[idx] || 0));
+  });
+
+  // Toujours 7 jours consécutifs uniques se terminant sur la dernière date de vente (ou aujourd'hui)
+  const anchor = ts.labels.length ? new Date(`${ts.labels[ts.labels.length - 1]}T00:00:00`) : new Date();
+  const base = isNaN(anchor) ? new Date() : anchor;
   const labels = [];
   const values = [];
-  for (let i = startIdx; i < ts.labels.length; i += 1) {
-    const d = new Date(`${ts.labels[i]}T00:00:00`);
-    labels.push(isNaN(d) ? ts.labels[i].slice(5) : dayNames[d.getDay()]);
-    values.push(ts.ca[i] || 0);
-  }
-  // Si moins de 6 barres, complète avec les jours de la semaine pour un rendu équilibré Lun → Sam
-  if (labels.length < 6) {
-    const byDay = Object.fromEntries(weekOrder.map((d) => [d, 0]));
-    ts.labels.forEach((iso, idx) => {
-      const d = new Date(`${iso}T00:00:00`);
-      const name = isNaN(d) ? '' : dayNames[d.getDay()];
-      if (name in byDay) byDay[name] += ts.ca[idx] || 0;
-      else if (name === 'Dim') {
-        if (!('Dim' in byDay)) byDay.Dim = 0;
-        byDay.Dim += ts.ca[idx] || 0;
-      }
-    });
-    const keys = Object.keys(byDay);
-    return { labels: keys, values: keys.map((k) => byDay[k]) };
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() - offset);
+    const iso = toIso(d);
+    labels.push(dayNames[d.getDay()]);
+    values.push(caByDate.get(iso) || 0);
   }
   return { labels, values };
 }
@@ -441,7 +431,7 @@ function mountCharts(m, prodPerf) {
   const tickColor = isDark ? '#94A3B8' : '#7C8B9E';
   const ts = computeTimeSeries(m);
 
-  // 1. Barres capsules épaisses (Lun → Sam) pour Montant encaissé
+  // 1. Barres capsules épaisses (7 jours consécutifs sans doublon) pour Montant encaissé
   const caBarsCtx = document.getElementById('chart-ca-bars');
   if (caBarsCtx) {
     const { labels, values } = buildWeekdayCapsuleSeries(ts);
@@ -460,8 +450,7 @@ function mountCharts(m, prodPerf) {
             ),
             borderRadius: 99,
             borderSkipped: false,
-            maxBarThickness: 28,
-            minBarLength: 6,
+            maxBarThickness: 24,
           },
         ],
       },
