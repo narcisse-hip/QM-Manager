@@ -173,88 +173,59 @@ export function renderDashboard(container) {
       })}
     </div>
 
-    <!-- WIDGET OBJECTIFS EN COURS -->
-    ${(() => {
-      const activeGoals = computeAllGoalsProgress(true).slice(0, 3);
-      return `
-        <div class="card card-pad">
-          <div class="bento-head">
-            <div>
-              <h3 class="card-title">Objectifs en cours</h3>
-              <div class="card-sub">Progression en temps réel synchronisée avec vos boutiques</div>
-            </div>
-            ${arrowBtn('data-go="goals"', 'Gérer mes objectifs')}
-          </div>
-          ${
-            activeGoals.length === 0
-              ? `<div class="dash-goals-empty">
-                  <span style="font-size:13.5px;color:var(--text-muted)">Aucun objectif actif programmé pour le moment.</span>
-                  <button class="btn btn-primary btn-sm" data-go="goals">${icon('target')} Définir un objectif</button>
-                </div>`
-              : `<div class="dash-goals-grid">
-                  ${activeGoals
-                    .map((g) => {
-                      const curTxt = g.isCurrency ? money(g.current, g.currency) : int(g.current);
-                      const tgtTxt = g.isCurrency ? money(g.target, g.currency) : int(g.target);
-                      const remTxt =
-                        g.remaining > 0
-                          ? `Reste ${g.isCurrency ? money(g.remaining, g.currency) : int(g.remaining)}`
-                          : 'Objectif atteint !';
-                      return `
-                        <button type="button" class="dash-goal-item" data-go="goals">
-                          <div class="dash-goal-top">
-                            <div style="min-width:0">
-                              <div class="dash-goal-title">${esc(g.goal.title)}</div>
-                              <div class="dash-goal-sub">${esc(g.storeName)} • ${esc(g.timeLeftLabel)}</div>
-                            </div>
-                            ${badge(pct(g.progressPct, 0), g.status.tone)}
-                          </div>
-                          <div class="goal-progress-track" style="height:8px;margin:10px 0 8px">
-                            <div class="goal-progress-fill" style="width:${g.clampedPct}%;background:${g.status.color}"></div>
-                          </div>
-                          <div class="dash-goal-foot num">
-                            <span><strong>${curTxt}</strong> / ${tgtTxt}</span>
-                            <span style="color:var(--text-muted)">${remTxt}</span>
-                          </div>
-                        </button>
-                      `;
-                    })
-                    .join('')}
-                </div>`
-          }
-        </div>
-      `;
-    })()}
-
-    <!-- LIGNE 3 : BENTO 2 COLONNES (Gauche : Activité récente | Droite : Mes boutiques) -->
+    <!-- LIGNE 3 : BENTO 2 COLONNES (Gauche : Objectifs en cours | Droite : Mes boutiques) -->
     <div class="grid-bento-mid">
-      <div class="card card-pad">
-        <div class="bento-head">
-          <h3 class="card-title">Activité récente</h3>
-          ${arrowBtn('data-go="team"', "Voir le journal d'audit")}
-        </div>
-        ${
-          st.auditLogs.length === 0
-            ? `<div style="font-size:13px;color:var(--text-muted);padding:12px 0">Aucune opération récente.</div>`
-            : st.auditLogs
-                .slice(0, 5)
-                .map(
-                  (log) => `
-              <div class="list-row">
-                <div class="list-row-left">
-                  <div class="list-row-icon tone-primary">${icon('check-circle-2')}</div>
-                  <div style="min-width:0">
-                    <div class="list-row-title">${esc(log.action)}${log.detail ? ` — ${esc(log.detail)}` : ''}</div>
-                    <div class="list-row-sub">${esc(log.module)} • ${esc(log.user)}</div>
-                  </div>
-                </div>
-                <span style="font-size:11.5px;color:var(--text-muted);white-space:nowrap">${fmtDateTime(log.timestamp)}</span>
+      ${(() => {
+        const activeGoals = computeAllGoalsProgress(true).slice(0, 4);
+        return `
+          <div class="card card-pad">
+            <div class="bento-head">
+              <div>
+                <h3 class="card-title">Objectifs en cours</h3>
+                <div class="card-sub">Progression temps réel de vos boutiques</div>
               </div>
-            `
-                )
-                .join('')
-        }
-      </div>
+              ${arrowBtn('data-go="goals"', 'Gérer mes objectifs')}
+            </div>
+            ${
+              activeGoals.length === 0
+                ? `<div class="dash-goals-empty">
+                    <span style="font-size:13.5px;color:var(--text-muted)">Aucun objectif actif programmé pour le moment.</span>
+                    <button class="btn btn-primary btn-sm" data-go="goals">${icon('target')} Définir un objectif</button>
+                  </div>`
+                : `<div class="dash-goals-stack">
+                    ${activeGoals
+                      .map((g) => {
+                        const curTxt = g.isCurrency ? money(g.current, g.currency) : int(g.current);
+                        const tgtTxt = g.isCurrency ? money(g.target, g.currency) : int(g.target);
+                        const remTxt =
+                          g.remaining > 0
+                            ? `Reste ${g.isCurrency ? money(g.remaining, g.currency) : int(g.remaining)}`
+                            : 'Objectif atteint !';
+                        return `
+                          <button type="button" class="dash-goal-item" data-go="goals">
+                            <div class="dash-goal-top">
+                              <div style="min-width:0">
+                                <div class="dash-goal-title">${esc(g.goal.title)}</div>
+                                <div class="dash-goal-sub">${esc(g.storeName)} • ${esc(g.timeLeftLabel)}</div>
+                              </div>
+                              ${badge(pct(g.progressPct, 0), g.status.tone)}
+                            </div>
+                            <div class="goal-progress-track" style="height:8px;margin:10px 0 8px">
+                              <div class="goal-progress-fill" style="width:${g.clampedPct}%;background:${g.status.color}"></div>
+                            </div>
+                            <div class="dash-goal-foot num">
+                              <span><strong>${curTxt}</strong> / ${tgtTxt}</span>
+                              <span style="color:var(--text-muted)">${remTxt}</span>
+                            </div>
+                          </button>
+                        `;
+                      })
+                      .join('')}
+                  </div>`
+            }
+          </div>
+        `;
+      })()}
 
       <!-- Colonne droite : Mes boutiques (chaque ligne est cliquable pour analyser) -->
       <div class="card card-pad">

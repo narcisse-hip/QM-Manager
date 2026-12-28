@@ -2774,6 +2774,11 @@ html.dark .goal-reminders-box {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
+.dash-goals-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
 .dash-goal-item {
   width: 100%;
   text-align: left;
